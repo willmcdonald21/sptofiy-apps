@@ -1,5 +1,6 @@
 import { createAuth } from './auth.js';
 import { createControls, createMessage } from './controls.js';
+import { createDecor } from './decor.js';
 import { createDemo } from './demo.js';
 import { createPile } from './pile.js';
 import { createPlayback } from './playback.js';
@@ -26,6 +27,8 @@ function apply(values) {
   controls.refresh();
 }
 apply(settings.values);
+
+createDecor({ say, problem });
 
 if (isDemo) {
   createDemo({ room, pile, say });

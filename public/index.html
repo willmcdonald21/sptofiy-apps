@@ -9,8 +9,8 @@
 </head>
 <body>
   <main id="stage" aria-label="A cozy room with a record player">
-    <img class="room" src="/room/lamp-off.webp" alt="">
-    <img class="room" id="lamp-on" src="/room/lamp-on.webp" alt="">
+    <img class="room" id="lamp-off" alt="">
+    <img class="room" id="lamp-on" alt="">
     <canvas id="rain" aria-hidden="true"></canvas>
     <div id="steam" aria-hidden="true"><i></i><i></i><i></i></div>
 
@@ -48,6 +48,7 @@
       <button id="fullscreen">Full screen</button>
       <button id="connect">Connect Spotify</button>
       <button id="clear">Clear pile</button>
+      <button id="decorate" aria-expanded="false" aria-controls="decor">Decorate</button>
       <button data-toggle="sideBySide">Side by side</button>
       <button data-toggle="plainLabel">Plain label</button>
       <button data-toggle="showSong">Song title</button>
@@ -56,6 +57,7 @@
       <label>Lamp <input type="range" min="0" max="100" data-range="lamp"></label>
     </div>
   </nav>
+  <section id="decor" aria-label="Decorate the room" hidden></section>
   <div id="message" role="status"></div>
   </div>
   <script type="module" src="/js/main.js"></script>

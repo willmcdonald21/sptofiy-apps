@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { cleanDecor, isStandard } from '../public/js/decor.js';
+import { CHOICES, RIGHT_WALL, STANDARD } from '../public/js/paint.js';
+
+test('nothing saved, or damaged data, gives the standard room', () => {
+  for (const saved of [null, undefined, 'x', { wall: 'nope', photos: 'x', rightWall: 'yes' }, { mug: 'constructor', photos: [{}, 5] }]) {
+    assert.equal(isStandard(cleanDecor(saved)), true);
+  }
+});
+
+test('valid choices and photos are kept', () => {
+  const photo = new Blob(['x']);
+  const decor = cleanDecor({ wall: 'forest', rightWall: 'bookshelf', photos: [null, photo] });
+  assert.deepEqual([decor.wall, decor.curtains, decor.rightWall, decor.photos[1]], ['forest', 'rose', 'bookshelf', photo]);
+  assert.equal(isStandard(decor), false);
+});
+
+test('the right wall can hold both, pictures or the bookshelf, and starts with both', () => {
+  assert.equal(cleanDecor(null).rightWall, 'both');
+  for (const key of ['both', 'pictures', 'bookshelf']) {
+    assert.ok(RIGHT_WALL[key]);
+    assert.equal(cleanDecor({ rightWall: key }).rightWall, key);
+    assert.equal(isStandard(cleanDecor({ rightWall: key })), key === 'both');
+  }
+});
+
+test('the standard room is the first choice of each kind', () => {
+  for (const [part, options] of Object.entries(CHOICES)) assert.equal(Object.keys(options)[0], STANDARD[part]);
+});

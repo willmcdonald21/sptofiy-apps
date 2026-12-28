@@ -5,6 +5,7 @@ const FADE_MS = 3000;
 export function createControls({ settings, onClear, say, doc = document }) {
   const $ = (id) => doc.getElementById(id);
   const bar = $('controls');
+  const panels = [bar, $('decor')];
   let fade = 0;
   let over = false;
 
@@ -13,12 +14,14 @@ export function createControls({ settings, onClear, say, doc = document }) {
     clearTimeout(fade);
     fade = setTimeout(() => {
       // Don't disappear from under the mouse or a keyboard user.
-      if (over || bar.querySelector(':focus-visible')) wake();
+      if (over || panels.some((p) => p.querySelector(':focus-visible'))) wake();
       else doc.body.classList.add('quiet');
     }, FADE_MS);
   }
-  bar.addEventListener('pointerenter', () => { over = true; });
-  bar.addEventListener('pointerleave', () => { over = false; });
+  for (const panel of panels) {
+    panel.addEventListener('pointerenter', () => { over = true; });
+    panel.addEventListener('pointerleave', () => { over = false; });
+  }
   doc.documentElement.addEventListener('pointerleave', () => { over = false; });
   for (const type of ['pointermove', 'pointerdown', 'keydown']) doc.addEventListener(type, wake);
   wake();
