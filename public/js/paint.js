@@ -1,11 +1,12 @@
-// Paints Vinyl Room's background entirely from code, once with the lamp on and
+// Paints Vinyl Room's background from code, with your own pictures (public/scenes)
+// for the back wall. It is painted once with the lamp on and
 // once with it off. The app fades between the two with the lamp slider.
 // The standard room is painted ahead of time by tools/paint-room.mjs. When you
 // decorate, the app paints your version with the same code (paint-worker.js).
 // Coordinates are the app's 1600x900 scene; the painting runs past its edges.
 
 // Raise this after changing the painting, so saved rooms are painted again.
-export const PAINT_VERSION = 3;
+export const PAINT_VERSION = 4;
 
 // The choices in the Decorate panel. The first of each is the standard room.
 // Walls and wood are multipliers on the standard colours, so every shade and
@@ -56,6 +57,11 @@ const TABLE = 345;               // where the table meets the wall
 const SHELF = 204;               // the bookcase shelf the frames stand on
 const LAMP = { x: 1445, y: 190 };
 const GLASS = { x: 304, y: 6, w: 672, h: 262 };
+// The pictures for the back wall and where they go in the scene. Each keeps its
+// own shape. The moving parts (view.js) are placed by the same numbers.
+export const ART = {
+  rain: { src: '/scenes/city.webp', x: 295.3, y: 6, w: 689.5, h: 262 },
+};
 // The fireplace opening: a low arch, part of a circle around (x, archY).
 const HEARTH = { x: 640, half: 210, top: 80, spring: 118, floor: 240, r: 599.3, archY: 679.3 };
 
@@ -82,8 +88,11 @@ const bell = (v, c, w) => Math.exp(-(((v - c) / w) ** 2));
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 const css = (c, a = 1) => `rgba(${c.map((v) => Math.round(clamp(v, 0, 255))).join(',')},${a})`;
 
-/** `photos` holds up to two images for the frames; null keeps the drawn art. */
-export function paint({ scale, lit, decor = STANDARD, photos = [null, null] }) {
+/**
+ * `photos` holds up to two images for the frames; null keeps the drawn art.
+ * `art` is the picture named in ART for this back wall.
+ */
+export function paint({ scale, lit, decor = STANDARD, photos = [null, null], art }) {
   const canvas = new OffscreenCanvas(AREA.w * scale, AREA.h * scale);
   const choice = (part) => CHOICES[part][decor[part]] ?? Object.values(CHOICES[part])[0];
   const wallTint = choice('wall').tint;
@@ -362,44 +371,13 @@ export function paint({ scale, lit, decor = STANDARD, photos = [null, null] }) {
     for (const [x, y, s, a, t] of [[908, 8, 17, .9, .4], [932, 6, 18, -.8, .6], [920, 0, 18, .1, .7], [914, 14, 15, .5, .5], [927, 14, 16, -.4, .75], [938, 20, 16, -.5, .6], [943, 34, 15, -.1, .5], [941, 48, 14, .15, .65], [944, 61, 12, -.1, .55]]) leaf(x, y, s, a, t, 2);
   }
 
-  function rainyView() {
-    const { x, y, w, h } = GLASS;
+  // Your picture behind the glass, a little darker and bluer once the lamp is off.
+  function outside() {
+    const { x, y, w, h } = GLASS, at = ART[decor.view];
     inside(new Path2D(`M${x} ${y}h${w}v${h}h${-w}z`), () => {
-      g.fillStyle = linear(0, y, 0, y + h, [[0, '#141a44'], [.45, '#2a2b63'], [.75, '#4a3a70'], [1, '#54406c']]);
-      g.fillRect(x, y, w, h);
-      soft(14, () => {
-        for (const [cx, cy, rx, ry, c] of [[380, 60, 120, 22, '#333a78'], [640, 96, 150, 18, '#4b4684'], [860, 50, 130, 24, '#30366f'], [520, 130, 120, 14, '#5b4c86']]) { g.globalAlpha = .55; ellipse(cx, cy, rx, ry, c); }
-      });
-      const r = seeded(31);
-      // two rows of trees, built from many small leaf clumps
-      for (const [base, tall, color, b] of [[196, 88, '#20254f', 2.6], [226, 104, '#10122b', 1]]) {
-        // one outline for the whole row, so it is only blurred once
-        const row = new Path2D();
-        for (let tx = x - 30; tx < x + w + 40; tx += 34) {
-          const top = base - tall * (.35 + .65 * noise(tx * .013 + base, 4));
-          for (let i = 0; i < 60; i++) {
-            const a = r() * 7, q = Math.sqrt(r());
-            const cx = tx + Math.cos(a) * 38 * q, cy = top + 20 + Math.sin(a) * 34 * q, rx = 3 + r() * 8;
-            row.moveTo(cx + rx, cy);
-            row.ellipse(cx, cy, rx, 3 + r() * 6, 0, 0, 7);
-          }
-          row.rect(tx - 24, top + 26, 50, 200);
-        }
-        soft(b, () => shape(row, color));
-      }
-      g.globalCompositeOperation = 'lighter';
-      const lights = [[392, 142, 8], [446, 136, 6.5], [455, 188, 7], [612, 190, 8], [650, 193, 9], [682, 136, 8.5], [628, 222, 5], [812, 134, 7], [822, 212, 8], [866, 182, 7.5], [914, 184, 8.5], [940, 214, 6.5], [352, 220, 5.5], [548, 218, 5], [742, 206, 5]];
-      for (const [cx, cy, s] of lights) {
-        g.fillStyle = radial(cx, cy, s * 5, [[0, 'rgba(255,130,60,.3)'], [.35, 'rgba(255,120,55,.13)'], [1, 'rgba(255,110,50,0)']]);
-        g.fillRect(cx - 50, cy - 50, 100, 100);
-        soft(.9, () => { ellipse(cx, cy, s, s, 'rgba(205,104,50,.9)'); ellipse(cx, cy, s * .6, s * .6, 'rgba(60,52,40,.8)'); });
-      }
-      soft(1.2, () => { for (let i = 0; i < 9; i++) ellipse(x + r() * w, 150 + r() * 100, 3 + r() * 4, 3 + r() * 4, 'rgba(120,140,210,.4)'); });
-      // drops resting on the glass
-      for (let i = 0; i < 170; i++) {
-        const cx = x + r() * w, cy = y + r() * h, s = .4 + r() * .8;
-        ellipse(cx, cy, s, s * 1.4, `rgba(170,185,240,${.12 + r() * .28})`);
-      }
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(art, at.x, at.y, at.w, at.h);
+      if (!lit) { g.globalCompositeOperation = 'multiply'; g.fillStyle = '#c9cce6'; g.fillRect(x, y, w, h); }
     });
   }
 
@@ -884,7 +862,7 @@ export function paint({ scale, lit, decor = STANDARD, photos = [null, null] }) {
 
   wall();
   if (fireside) fireplace();
-  else { if (snowy) snowyView(); else rainyView(); windowFrame(); curtains(); }
+  else { if (snowy) snowyView(); else outside(); windowFrame(); curtains(); }
   shelf(-350, 176, 260, 11); shelf(-900, 176, 270, 5); shelf(2280, 176, 280, 31);
   if (decor.rightWall !== 'pictures') bookcase(); else shelf(1720, 176, 280, 23);
   pictures();

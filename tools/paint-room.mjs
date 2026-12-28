@@ -5,11 +5,13 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { openBrowser } from './browser.mjs';
+import { ART, STANDARD } from '../public/js/paint.js';
 
 const SCALE = 1.6; // one painted pixel per screen pixel at 2560x1440
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 mkdirSync(here('../public/room/'), { recursive: true });
 const source = Buffer.from(readFileSync(here('../public/js/paint.js'))).toString('base64');
+const art = readFileSync(here(`../public${ART[STANDARD.view].src}`)).toString('base64');
 
 async function save(name, lit) {
   const problems = [];
@@ -18,7 +20,8 @@ async function save(name, lit) {
     const data = await browser.js(`(async () => {
       try {
         const { paint } = await import('data:text/javascript;base64,${source}');
-        const canvas = paint({ scale: ${SCALE}, lit: ${lit} });
+        const art = await createImageBitmap(await (await fetch('data:image/webp;base64,${art}')).blob());
+        const canvas = paint({ scale: ${SCALE}, lit: ${lit}, art });
         const blob = await canvas.convertToBlob({ type: 'image/webp', quality: .9 });
         return await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); });
       } catch (e) { return 'error ' + e.stack; }
