@@ -1,0 +1,73 @@
+// The hidden control bar: appears when the mouse moves, fades after 3 seconds.
+
+const FADE_MS = 3000;
+
+export function createControls({ settings, onClear, say, doc = document }) {
+  const $ = (id) => doc.getElementById(id);
+  const bar = $('controls');
+  let fade = 0;
+  let over = false;
+
+  function wake() {
+    doc.body.classList.remove('quiet');
+    clearTimeout(fade);
+    fade = setTimeout(() => {
+      // Don't disappear from under the mouse or a keyboard user.
+      if (over || bar.querySelector(':focus-visible')) wake();
+      else doc.body.classList.add('quiet');
+    }, FADE_MS);
+  }
+  bar.addEventListener('pointerenter', () => { over = true; });
+  bar.addEventListener('pointerleave', () => { over = false; });
+  doc.documentElement.addEventListener('pointerleave', () => { over = false; });
+  for (const type of ['pointermove', 'pointerdown', 'keydown']) doc.addEventListener(type, wake);
+  wake();
+
+  $('fullscreen').onclick = () => {
+    const change = doc.fullscreenElement ? doc.exitFullscreen() : doc.documentElement.requestFullscreen();
+    change.catch(() => say('Full screen was blocked. Try pressing F11'));
+  };
+  doc.addEventListener('fullscreenchange', () => {
+    $('fullscreen').textContent = doc.fullscreenElement ? 'Exit full screen' : 'Full screen';
+  });
+  $('clear').onclick = onClear;
+
+  const toggles = [...bar.querySelectorAll('[data-toggle]')];
+  for (const button of toggles) {
+    button.onclick = () => settings.set(button.dataset.toggle, !settings.values[button.dataset.toggle]);
+  }
+  for (const slider of bar.querySelectorAll('[data-range]')) {
+    slider.value = settings.values[slider.dataset.range];
+    slider.oninput = () => settings.set(slider.dataset.range, Number(slider.value));
+  }
+
+  // Keep the screen awake. Browsers drop this when the page is hidden, so ask again.
+  let lock = null;
+  let asking = false;
+  async function updateWakeLock() {
+    if (!settings.values.keepAwake) { lock?.release(); lock = null; return; }
+    if (doc.hidden || asking || (lock && !lock.released)) return;
+    asking = true;
+    try { lock = await navigator.wakeLock.request('screen'); } catch { say("Windows didn't allow keeping the screen awake"); }
+    asking = false;
+    if (!settings.values.keepAwake) updateWakeLock();
+  }
+  doc.addEventListener('visibilitychange', updateWakeLock);
+
+  return {
+    refresh() {
+      for (const b of toggles) b.setAttribute('aria-pressed', settings.values[b.dataset.toggle]);
+      updateWakeLock();
+    },
+  };
+}
+
+export function createMessage(el) {
+  let timer = 0;
+  return (text) => {
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(timer);
+    timer = setTimeout(() => el.classList.remove('show'), 3500);
+  };
+}
