@@ -1,0 +1,4 @@
+# Your Spotify Client ID stays on this computer
+config.json
+node_modules/
+screenshots/
