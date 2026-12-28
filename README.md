@@ -99,9 +99,11 @@ Spotify account, then connect again.
 Move the mouse to the top, click the gear, then **Decorate the room**.
 
 - **Walls, curtains, wood, lampshade, mug:** pick a color. All of them suit the lamplight.
-- **Back wall:** a **Rainy window**, a **Snowy window** or a **Fireplace**. The slider
-  next to the lamp changes to match: how much rain or snow falls, or how high the
-  fire burns. The curtains are put away while the fireplace is up.
+- **Back wall:** a **Rainy window** over the city, a **Snowy window** with mountains, or
+  a **Fireplace**. The slider next to the lamp changes to match: how much rain or snow
+  falls, or how high the fire burns. Without rain the city's lights still come and go,
+  and without flames the embers still glow. The fireplace has its own brick and wood
+  colors, and the curtains are put away while it is up.
 - **Right wall:** a bookcase with your pictures standing on its shelf (**Both**),
   **Pictures only** or **Bookshelf only**.
 - **Big picture, small picture:** choose a photo from your computer (JPG, PNG or
