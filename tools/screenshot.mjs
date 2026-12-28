@@ -1,6 +1,7 @@
 // Developer check, in a real browser. At the same time it:
 //  - presses every demo button once and confirms the label matches the top cover
 //  - logs in to a pretend Spotify and plays three albums
+//  - presses every playback button, and adds a song to the queue
 //  - checks keep awake, saved settings and reduced motion
 //  - decorates the room, with test photos, and checks it is remembered
 //  - saves screenshots of a ready-made pile at each screen size
@@ -27,8 +28,10 @@ const problems = [];
 const waiting = new Set();
 server.prependListener('request', (req, res) => { waiting.add(req.url); res.on('close', () => waiting.delete(req.url)); });
 
-// The pretend internet outage makes the browser log this one on purpose.
-const expected = (entry) => entry.url?.endsWith('/api/player') && entry.text.includes('502');
+// The pretend internet outage and sleeping Spotify make the browser log these on purpose.
+const expected = (entry) => (entry.url?.endsWith('/api/player') && entry.text.includes('502'))
+  || (entry.url?.endsWith('/api/control/next') && entry.text.includes('404'))
+  || entry.url?.endsWith('/favicon.ico'); // only asked for by the check's own blank page
 
 async function run(size, scenario) {
   const [width, height] = size.split('x').map(Number);
@@ -40,7 +43,7 @@ async function run(size, scenario) {
     onEvent: (m) => {
       if (m.method === 'Fetch.requestPaused') onRequest?.(m.params);
       if (m.method === 'Runtime.exceptionThrown') problems.push(`${size}: ${m.params.exceptionDetails.exception?.description}`);
-      if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error' && !expected(m.params.entry)) problems.push(`${size}: ${m.params.entry.text}`);
+      if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error' && !expected(m.params.entry)) problems.push(`${size}: ${m.params.entry.text} ${m.params.entry.url ?? ''}`);
     },
   });
   const { send, js } = browser;
@@ -72,7 +75,7 @@ async function run(size, scenario) {
     const until = async (condition) => {
       // The page may still be loading, so an error just means "not yet".
       const safe = `(() => { try { return Boolean(${condition}); } catch { return false; } })()`;
-      for (let i = 0; i < 80; i++) { if (await js(safe)) return; await sleep(100); }
+      for (let i = 0; i < 150; i++) { if (await js(safe)) return; await sleep(100); }
       problems.push(`${size}: timed out waiting for ${condition}`);
     };
     const seed = (count) => `localStorage.setItem('vinylroom.pile.demo', '${JSON.stringify(seededPile(count))}')`;
@@ -104,13 +107,13 @@ async function buttons({ send, click, check, until }) {
 }
 
 async function moreButtons({ send, js, click, check, until, seed, move, size }) {
-  await send('Page.navigate', { url }); await sleep(800);
-  await js(seed(6)); await send('Page.reload'); await sleep(1500);
+  await send('Page.navigate', { url }); await until(covers(1));
+  await js(seed(6)); await send('Page.reload'); await sleep(300); await until(covers(6));
   const before = await check('before return', 6);
   await click('#demo-return');
   await until(`document.querySelector('#pile').lastElementChild.dataset.album !== '${before.top}'`);
   const returned = await check('return to an old album', 6);
-  await send('Page.reload'); await sleep(1500);
+  await send('Page.reload'); await sleep(300); await until(covers(6));
   const reloaded = await check('after refresh', 6);
   if (reloaded.order !== returned.order) problems.push(`${size}: refresh changed the pile`);
   const spin = `document.querySelector('#record').getAnimations()[0].playState`;
@@ -125,13 +128,13 @@ async function moreButtons({ send, js, click, check, until, seed, move, size }) 
   await click('#clear'); await sleep(300); await check('clear while playing', 1);
 }
 
-async function looks({ send, js, click, shot, quiet, check, seed, move }) {
-  await send('Page.navigate', { url }); await sleep(800);
-  await js(seed(6)); await send('Page.reload'); await sleep(2500);
+async function looks({ send, js, click, shot, quiet, check, until, seed, move }) {
+  await send('Page.navigate', { url }); await until(covers(1));
+  await js(seed(6)); await send('Page.reload'); await sleep(300); await until(covers(6)); await sleep(2200);
   await quiet(); await sleep(700); await check('pile of 6', 6); await shot('1-pile');
   await click('#demo-pause'); await sleep(3200); await shot('2-paused');
   await js(`document.body.classList.add('idle')`); await sleep(4300); await shot('3-idle');
-  await js(seed(12)); await send('Page.reload'); await sleep(2500);
+  await js(seed(12)); await send('Page.reload'); await sleep(300); await until(covers(12)); await sleep(2200);
   await quiet(); await sleep(700); await check('full pile of 12', 12); await shot('4-full-pile');
   await click('[data-toggle=sideBySide]'); await click('[data-toggle=plainLabel]');
   await move(400); await sleep(800); await check('side by side', 12); await shot('5-side-by-side');
@@ -242,9 +245,7 @@ async function decorateForest(tools) {
 }
 
 // Everything addressed to Spotify is answered here; nothing leaves this computer.
-async function pretendSpotify({ send, js, click, shot, quiet, check, until, size, intercept }) {
-  let playing = null;
-  const song = (n, title) => {
+const pretendSong = (n, title) => {
     const id = names[n];
     return { is_playing: true, currently_playing_type: 'track', progress_ms: 0, item: {
       type: 'track', name: title, duration_ms: 200000, artists: [{ name: 'Test Artist' }],
@@ -253,13 +254,9 @@ async function pretendSpotify({ send, js, click, shot, quiet, check, until, size
         images: [{ url: `https://i.scdn.co/image/${id}`, width: 640 }],
         external_urls: { spotify: `https://open.spotify.com/album/${id}` } } } };
   };
-  const own = makeServer({
-    clientId: async () => 'pretendclientid12345',
-    spotify: async () => (playing instanceof Error ? Promise.reject(playing)
-      : playing ? new Response(JSON.stringify(playing)) : new Response(null, { status: 204 })),
-  });
-  await new Promise((ok) => { own.listen(0, '127.0.0.1', ok); });
-  const home = `http://127.0.0.1:${own.address().port}/`;
+
+// Answers for accounts.spotify.com and the artwork server.
+async function pretendWeb({ send, intercept }) {
   const base64 = (text) => Buffer.from(text).toString('base64');
   intercept(({ requestId, request }) => {
     const to = new URL(request.url);
@@ -275,6 +272,20 @@ async function pretendSpotify({ send, js, click, shot, quiet, check, until, size
     }
   });
   await send('Fetch.enable', { patterns: [{ urlPattern: 'https://*' }] });
+}
+
+async function pretendSpotify(tools) {
+  const { send, js, click, shot, quiet, check, until } = tools;
+  const song = pretendSong;
+  let playing = null;
+  const own = makeServer({
+    clientId: async () => 'pretendclientid12345',
+    spotify: async () => (playing instanceof Error ? Promise.reject(playing)
+      : playing ? new Response(JSON.stringify(playing)) : new Response(null, { status: 204 })),
+  });
+  await new Promise((ok) => { own.listen(0, '127.0.0.1', ok); });
+  const home = `http://127.0.0.1:${own.address().port}/`;
+  await pretendWeb(tools);
   const message = `document.querySelector('#message').textContent`;
   try {
     playing = song(0, 'First song');
@@ -303,7 +314,75 @@ async function pretendSpotify({ send, js, click, shot, quiet, check, until, size
   }
 }
 
-const results = await Promise.allSettled([run('1920x1080', buttons), run('1920x1080', moreButtons), run('2560x1440', pretendSpotify), run('1920x1080', settingsAndMotion), run('2560x1440', decorateWall), run('2560x1440', decorateColors), run('1920x1080', decorateForest), ...sizes.map((s) => run(s, looks))]);
+// The playback buttons, "Up next", search, and asking for permission.
+async function playbackControls(tools) {
+  const { send, js, click, shot, until, size } = tools;
+  const fail = (text) => problems.push(`${size} controls: ${text}`);
+  let n = 0;
+  let playing = true;
+  let asleep = false;
+  const sent = [];
+  const queue = [3, 4].map((i) => pretendSong(i, `Waiting song ${i}`).item);
+  const own = makeServer({
+    clientId: async () => 'pretendclientid12345',
+    spotify: async (address, { method }) => {
+      const { pathname, searchParams } = new URL(address);
+      const what = pathname.replace('/v1', '').replace('/me/player', '');
+      const json = (body) => new Response(JSON.stringify(body));
+      if (what === '') return json({ ...pretendSong(n, `Song ${n}`), is_playing: playing });
+      if (what === '/queue' && method === 'GET') return json({ queue });
+      if (what === '/search') return json({ tracks: { items: [{ ...pretendSong(5, `Found ${searchParams.get('q')}`).item, uri: 'spotify:track:4iV5W9uYEdYUVa79Axb7Rh' }] } });
+      if (asleep) return new Response('{"error":{"status":404,"reason":"NO_ACTIVE_DEVICE"}}', { status: 404 });
+      sent.push(`${method} ${what}`);
+      if (what === '/pause') playing = false;
+      if (what === '/play') playing = true;
+      if (what === '/next') n++;
+      if (what === '/previous') n--;
+      if (what === '/queue') queue.unshift(pretendSong(5, 'Found harbor').item);
+      return new Response(null, { status: 204 });
+    },
+  });
+  await new Promise((ok) => { own.listen(0, '127.0.0.1', ok); });
+  const home = `http://127.0.0.1:${own.address().port}/`;
+  await pretendWeb(tools);
+  const title = (text) => until(`document.querySelector('#song').textContent === '${text}'`);
+  const hidden = (sel) => js(`getComputedStyle(document.querySelector('${sel}')).display === 'none'`);
+  const spinning = (state) => until(`document.querySelector('#record').getAnimations()[0].playState === '${state}'`);
+  try {
+    // A login from before these buttons existed must keep working, and offer the new permission.
+    await send('Page.navigate', { url: `${home}icon.svg` }); await sleep(500);
+    await js(`localStorage.setItem('vinylroom.tokens', JSON.stringify({ access: 'old', refresh: 'old', expiresAt: Date.now() + 3600000 }))`);
+    await send('Page.navigate', { url: home }); await title('Song 0');
+    if (await hidden('#allow') || !await hidden('#next')) fail('an older login should offer Allow playback controls');
+    await click('#allow'); await until(`!document.querySelector('#next').hidden && document.querySelector('#allow').hidden`);
+    await title('Song 0'); await spinning('running');
+    await click('#play'); await until(`document.querySelector('#play').textContent === 'Play'`); await spinning('paused');
+    await click('#play'); await until(`document.querySelector('#play').textContent === 'Pause'`); await spinning('running');
+    await click('#next'); await title('Song 1');
+    await click('#previous'); await title('Song 0');
+    await click('#upnext'); await until(`document.querySelectorAll('#queue-list a').length === 2`);
+    await js(`document.querySelector('#search-text').value = 'harbor'`);
+    await js(`document.querySelector('#search').requestSubmit()`);
+    await until(`document.querySelector('#results a')?.textContent === 'Found harbor'`);
+    await click('#results button'); await until(`document.querySelector('#queue-list a').textContent === 'Found harbor'`);
+    await tools.move(300); await sleep(700); await shot('18-up-next');
+    const overlap = await js(`(() => { const p = document.querySelector('#queue').getBoundingClientRect(); return p.bottom > innerHeight || p.right > innerWidth; })()`);
+    if (overlap) fail('the queue panel does not fit');
+    await click('#decorate'); if (!await hidden('#queue') || await hidden('#decor')) fail('only one panel should be open');
+    await click('#upnext'); if (await hidden('#queue') || !await hidden('#decor')) fail('only one panel should be open');
+    asleep = true; await click('#next'); await until(`document.querySelector('#message').textContent.startsWith('Spotify is asleep')`);
+    const wanted = 'PUT /pause, PUT /play, POST /next, POST /previous, POST /queue';
+    if (sent.join(', ') !== wanted) fail(`sent ${sent.join(', ')}`);
+    await click('#connect'); await until(`document.querySelector('#remote').hidden`);
+    if (!await hidden('#queue')) fail('the queue stayed open after disconnecting');
+    console.log(`done ${size} playback buttons, up next, search, permission`);
+  } finally {
+    own.closeAllConnections();
+    own.close();
+  }
+}
+
+const results = await Promise.allSettled([run('1920x1080', buttons), run('1920x1080', moreButtons), run('2560x1440', pretendSpotify), run('1920x1080', playbackControls), run('1920x1080', settingsAndMotion), run('2560x1440', decorateWall), run('2560x1440', decorateColors), run('1920x1080', decorateForest), ...sizes.map((s) => run(s, looks))]);
 for (const r of results) if (r.status === 'rejected') problems.push(String(r.reason));
 server.close();
 console.log(problems.length ? `\nPROBLEMS\n${problems.join('\n')}` : '\nAll checks passed');
