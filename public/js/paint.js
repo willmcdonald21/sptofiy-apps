@@ -5,7 +5,7 @@
 // Coordinates are the app's 1600x900 scene; the painting runs past its edges.
 
 // Raise this after changing the painting, so saved rooms are painted again.
-export const PAINT_VERSION = 2;
+export const PAINT_VERSION = 3;
 
 // The choices in the Decorate panel. The first of each is the standard room.
 // Walls and wood are multipliers on the standard colours, so every shade and
@@ -581,56 +581,100 @@ export function paint({ scale, lit, decor = STANDARD, photos = [null, null] }) {
   }
 
   // ---------- record player body ----------
+  // A low record player: dark top in a thin wood frame, on metal feet, with a
+  // clear lid standing open behind it. The record and tonearm are live layers.
   function player() {
     const cx = 560, cy = 575;
-    const top = `M${cx - 236} 366H${cx + 284}Q${cx + 298} 366 ${cx + 299} 378L${cx + 318} 768Q${cx + 319} 783 ${cx + 304} 783H${cx - 254}Q${cx - 269} 783 ${cx - 268} 768L${cx - 250} 378Q${cx - 249} 366 ${cx - 236} 366z`;
-    const front = `M${cx - 269} 764Q${cx - 268} 783 ${cx - 254} 783H${cx + 304}Q${cx + 319} 783 ${cx + 319} 764L${cx + 317} 820Q${cx + 316} 834 ${cx + 302} 834H${cx - 252}Q${cx - 266} 834 ${cx - 267} 820z`;
-    soft(26, () => shape(`M${cx - 330} 420H${cx + 290}L${cx + 326} 862H${cx - 330}z`, 'rgba(8,1,4,.72)'));
-    soft(7, () => shape(`M${cx - 276} 800H${cx + 322}V846H${cx - 276}z`, 'rgba(4,0,2,.9)'));
+    const frame = `M${cx - 238} 366H${cx + 308}Q${cx + 318} 366 ${cx + 319} 375L${cx + 340} 774Q${cx + 340} 784 ${cx + 330} 784H${cx - 258}Q${cx - 268} 784 ${cx - 268} 774L${cx - 249} 375Q${cx - 248} 366 ${cx - 238} 366z`;
+    const plate = `M${cx - 235} 370H${cx + 305}Q${cx + 313} 370 ${cx + 314} 378L${cx + 334} 770Q${cx + 334} 777 ${cx + 327} 777H${cx - 255}Q${cx - 262} 777 ${cx - 262} 770L${cx - 244} 378Q${cx - 243} 370 ${cx - 235} 370z`;
+    const front = `M${cx - 268} 774Q${cx - 268} 784 ${cx - 258} 784H${cx + 330}Q${cx + 340} 784 ${cx + 340} 774L${cx + 339} 812Q${cx + 338} 821 ${cx + 329} 821H${cx - 257}Q${cx - 266} 821 ${cx - 267} 812z`;
+    const edge = (alpha) => pick(`rgba(255,186,106,${alpha})`, `rgba(150,150,210,${alpha * .45})`);
+    soft(26, () => shape(`M${cx - 330} 420H${cx + 312}L${cx + 348} 856H${cx - 330}z`, 'rgba(8,1,4,.72)'));
+    soft(7, () => shape(`M${cx - 276} 800H${cx + 344}V842H${cx - 276}z`, 'rgba(4,0,2,.9)'));
+
+    // brushed metal, seen from the side
+    const steel = (x0, x1, k = 1) => linear(x0, 0, x1, 0, [[0, 50], [.22, 120], [.4, 214], [.55, 150], [.8, 92], [1, 40]]
+      .map(([t, v]) => [t, css(pick([v, v * .8, v * .66], [v * .42, v * .42, v * .56]).map((c) => c * k))]));
+
+    // feet
+    for (const [x, w] of [[cx - 222, 37], [cx + 294, 37]]) {
+      soft(4, () => ellipse(x - 5, 843, w + 5, 8, 'rgba(4,0,2,.8)'));
+      ellipse(x, 837, w, 8, steel(x - w, x + w, .5)); g.fillStyle = steel(x - w, x + w, .62); g.fillRect(x - w, 829, w * 2, 8);
+      ellipse(x, 829, w, 8, steel(x - w, x + w, .95)); g.fillStyle = steel(x - w + 6, x + w - 6, .4); g.fillRect(x - w + 6, 815, w * 2 - 12, 13);
+      line(`M${x - w + 2} 832Q${x} 844 ${x + w - 2} 832`, edge(.5), 1);
+    }
 
     const wood = (x, y, stretch) => {
       const warp = fbm(x * .004, y * .016 * stretch) * 46;
       const ring = .5 + .5 * Math.sin((y * stretch + warp) * .5);
       return .8 + .14 * noise(x * .012, y * .8 * stretch) + .12 * noise(x * .07, y * 2.6 * stretch) - .13 * ring;
     };
-    inside(top, () => pixels(cx - 272, 364, 594, 422, (x, y) => {
-      const t = wood(x, y, 1);
-      if (!lit) return tinted([118 * t * .4, 66 * t * .42, 44 * t * .72], woodTint);
-      const f = Math.exp(-Math.hypot(x - 1130, (y - 330) * .8) / 520);
-      const grain = .45 + .75 * noise(x * .05, y * 1.3);
-      const gloss = (.62 * bell(x + (y - 366) * .12, 356, 46) * smooth(560, 372, y) + .6 * bell(x, 846, 40) * smooth(600, 790, y) + .22 * bell(x, 740, 60) * smooth(660, 790, y)) * grain;
-      const l = .72 + .75 * f;
-      const w = tinted([166 * t * l, 84 * t * l, 38 * t * l], woodTint);
-      return [w[0] + 250 * gloss * .72, w[1] + 158 * gloss * .72, w[2] + 74 * gloss * .72];
+    shape(frame, linear(cx - 268, 0, cx + 340, 0, [[0, css(tinted(pick([206, 112, 54], [58, 42, 48]), woodTint))], [.5, css(tinted(pick([122, 60, 32], [44, 30, 36]), woodTint))], [1, css(tinted(pick([232, 132, 64], [54, 40, 50]), woodTint))]]));
+    inside(front, () => pixels(cx - 272, 766, 616, 60, (x, y) => {
+      const t = wood(x, y + 400, 1.3) * (1 - .5 * smooth(796, 821, y));
+      if (!lit) return tinted([80 * t * .46, 45 * t * .48, 34 * t * .8], woodTint);
+      const gloss = (.5 * bell(x, 846, 60) + .34 * bell(x, 318, 50)) * (.4 + .8 * noise(x * .05, y));
+      return tinted([128 * t * (1 + gloss * 2), 60 * t * (1 + gloss * 2), 33 * t * (1 + gloss)], woodTint);
     }));
-    inside(front, () => pixels(cx - 272, 760, 594, 78, (x, y) => {
-      const t = wood(x, y + 400, 1.3) * (1 - .55 * smooth(790, 834, y));
-      if (!lit) return tinted([74 * t * .42, 42 * t * .44, 32 * t * .75], woodTint);
-      const gloss = .4 * bell(x, 846, 60) * (.4 + .8 * noise(x * .05, y));
-      return tinted([112 * t * (1 + gloss * 2), 52 * t * (1 + gloss * 2), 29 * t * (1 + gloss)], woodTint);
+    // the dark top: fine brushed grain, warm where it catches the lamp
+    inside(plate, () => pixels(cx - 266, 368, 604, 412, (x, y) => {
+      const grain = .86 + .2 * noise(x * .03, y * 1.7) + .08 * noise(x * .4, y * 2.4);
+      if (!lit) { const l = grain * (.9 + .3 * bell(x, 600, 300) * smooth(700, 370, y)); return [25 * l, 21 * l, 30 * l]; }
+      const f = Math.exp(-Math.hypot(x - 1130, (y - 330) * .8) / 460);
+      const gloss = (.5 * bell(x + (y - 366) * .12, 356, 40) * smooth(520, 372, y) + .34 * bell(x, 842, 34) * smooth(560, 780, y) + .2 * bell(x, 800, 70) * smooth(460, 372, y)) * (.4 + .8 * noise(x * .05, y * 1.3));
+      return [(46 + 46 * f) * grain + 190 * gloss, (32 + 25 * f) * grain + 106 * gloss, (28 + 14 * f) * grain + 48 * gloss];
     }));
-    soft(.7, () => line(`M${cx - 262} 779Q${cx - 260} 784 ${cx - 252} 784H${cx + 302}Q${cx + 312} 784 ${cx + 315} 777`, pick('rgba(255,190,110,.75)', 'rgba(150,150,210,.3)'), 1.8));
-    line(`M${cx - 238} 367H${cx + 284}`, pick('rgba(255,206,136,.65)', 'rgba(150,150,210,.3)'), 1.4);
-    line(`M${cx + 299} 380L${cx + 318} 766`, pick('rgba(255,196,116,.6)', 'rgba(150,150,210,.2)'), 1.5);
+    line(plate, 'rgba(8,2,2,.6)', 1.2);
+    soft(.6, () => line(`M${cx - 263} 780Q${cx - 261} 785 ${cx - 254} 785H${cx + 326}Q${cx + 334} 785 ${cx + 337} 778`, edge(.85), 1.8));
+    line(`M${cx - 249} 378L${cx - 267} 772`, edge(.7), 1.4); line(`M${cx + 319} 378L${cx + 339} 772`, edge(.8), 1.5); line(`M${cx - 236} 367H${cx + 306}`, edge(.7), 1.3);
+
+    // the clear lid, open: a shallow tray standing on its hinges
+    const outer = `M${cx - 271} 244L${cx + 349} 244L${cx + 307} 366H${cx - 238}z`;
+    inside(outer, () => {
+      g.fillStyle = linear(0, 244, 0, 366, [[0, pick('rgba(255,190,130,.13)', 'rgba(150,160,230,.09)')], [.36, pick('rgba(70,30,20,.20)', 'rgba(20,16,40,.2)')], [1, pick('rgba(140,66,34,.26)', 'rgba(40,34,70,.22)')]]);
+      g.fillRect(cx - 280, 240, 645, 130);
+      g.globalCompositeOperation = 'lighter';
+      for (const [x, w, k] of [[cx - 158, 22, .3], [cx - 122, 8, .2], [cx + 168, 15, .4], [cx + 232, 40, .16]]) {
+        const c = (alpha) => pick(`rgba(255,160,84,${alpha})`, `rgba(130,140,220,${alpha * .35})`);
+        g.fillStyle = linear(x - w, 0, x + w, 0, [[0, c(0)], [.5, c(k)], [1, c(0)]]); g.fillRect(x - w, 244, w * 2, 122);
+      }
+    });
+    // its folded rim and side walls
+    line(`M${cx - 268} 286H${cx + 346}M${cx - 271} 244L${cx - 268} 286L${cx - 238} 366M${cx + 349} 244L${cx + 346} 286L${cx + 307} 366`, edge(.62), 1.6);
+    line(`M${cx - 247} 289L${cx - 226} 366M${cx + 325} 289L${cx + 295} 366M${cx - 244} 326H${cx + 322}`, edge(.24), 1.1);
+    line(`M${cx - 271} 244H${cx + 349}`, edge(.95), 2.6); line(`M${cx - 269} 247.500H${cx + 347}`, 'rgba(30,8,6,.45)', 1.2);
+    soft(1.2, () => line(`M${cx - 200} 244H${cx - 110}M${cx + 120} 244H${cx + 250}`, pick('rgba(255,232,190,.9)', 'rgba(180,185,240,.35)'), 2));
+
+    // hinges
+    for (const x of [cx - 190, cx + 196]) {
+      soft(3, () => { g.fillStyle = 'rgba(4,0,2,.7)'; g.fillRect(x - 24, 358, 46, 20); });
+      g.fillStyle = linear(0, 352, 0, 374, [[0, pick('#4a3a36', '#25222e')], [.3, '#1c1518'], [1, '#0b080b']]); g.beginPath(); g.roundRect(x - 21, 352, 42, 21, 3); g.fill();
+      line(`M${x - 18} 353.500H${x + 18}`, edge(.6), 1.1); line(`M${x - 20} 363H${x + 20}`, 'rgba(0,0,0,.6)', 1);
+    }
 
     // metal platter, with a visible side
     const rx = 235, ry = 235 * .85;
-    soft(9, () => ellipse(cx - 7, cy + 17, rx + 2, ry + 3, 'rgba(18,4,2,.72)'));
+    soft(9, () => ellipse(cx - 7, cy + 15, rx + 2, ry + 3, 'rgba(6,1,2,.8)'));
     const metal = (y0, dark) => {
       const q = g.createConicGradient(-.6, cx, y0);
       const tones = lit ? [[.0, 236], [.09, 150], [.2, 214], [.3, 120], [.42, 92], [.55, 190], [.63, 246], [.72, 130], [.84, 176], [.93, 110], [1, 236]]
         : [[0, 92], [.2, 70], [.42, 48], [.63, 104], [.84, 70], [1, 92]];
-      for (const [t, v] of tones) q.addColorStop(t, css(pick([v, v * .86, v * .74], [v * .9, v * .92, v * 1.2]).map((c) => c * dark)));
+      for (const [t, v] of tones) q.addColorStop(t, css(pick([v, v * .8, v * .64], [v * .9, v * .92, v * 1.2]).map((c) => c * dark)));
       return q;
     };
     for (let i = 9; i > 0; i--) ellipse(cx, cy + i, rx, ry, metal(cy + i, .42 + (i % 3) * .06));
     ellipse(cx, cy, rx, ry, metal(cy, 1)); ellipse(cx, cy, rx - 6, ry - 5, '#120e13');
 
-    // start button
-    soft(3, () => { g.fillStyle = 'rgba(20,4,2,.7)'; g.fillRect(cx + 283, 574, 21, 24); });
-    g.fillStyle = '#0d0a0e'; g.beginPath(); g.roundRect(cx + 284, 570, 20, 23, 3); g.fill();
-    g.fillStyle = linear(cx + 284, 570, cx + 304, 590, [[0, '#2e272e'], [1, '#17131a']]); g.beginPath(); g.roundRect(cx + 286, 571, 16, 17, 2.5); g.fill();
-    line(`M${cx + 287} 571.5h14v15`, pick('rgba(255,190,120,.55)', 'rgba(150,150,210,.25)'), .9);
+    // speed knob, its marks and a small light
+    const kx = cx - 220, ky = 727;
+    soft(5, () => ellipse(kx - 6, ky + 15, 21, 13, 'rgba(2,0,0,.85)'));
+    ellipse(kx, ky + 13, 18, 14, steel(kx - 18, kx + 18, .6)); g.fillStyle = steel(kx - 18, kx + 18, .95); g.fillRect(kx - 18, ky, 36, 13);
+    for (let i = -16; i <= 16; i += 3) line(`M${kx + i} ${ky + 6}v${8 + Math.sqrt(324 - i * i) * .55}`, 'rgba(20,6,2,.28)', .8);
+    ellipse(kx, ky, 18, 14.5, linear(kx - 16, ky - 12, kx + 16, ky + 12, pick([[0, '#a97c58'], [.45, '#ffe6bf'], [.6, '#d9a878'], [1, '#7a5136']], [[0, '#3c3a4c'], [.5, '#7b7990'], [1, '#2d2a38']])));
+    line(`M${kx + 5} ${ky - 5}L${kx + 13} ${ky - 10}`, 'rgba(40,14,6,.75)', 1.8);
+    g.fillStyle = edge(.8); g.font = '600 10.5px "Segoe UI", sans-serif'; g.textBaseline = 'middle'; g.fillText('33', kx + 38, ky + 24); g.fillText('45', kx + 56, ky + 24);
+    g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = radial(kx + 30, ky + 24, 11, [[0, 'rgba(255,96,30,.7)'], [1, 'rgba(255,80,20,0)']]); g.fillRect(kx + 18, ky + 12, 24, 24); g.restore();
+    ellipse(kx + 30, ky + 24, 2.6, 2.2, '#ffb070');
   }
 
   wall(); view(); windowFrame(); curtains();
