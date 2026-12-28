@@ -1,18 +1,100 @@
 # Vinyl Room
 
-A cozy illustrated room with a record player, made for a second monitor.
+A cozy illustrated room with a record player that follows what you play in
+Spotify. It only displays: you control the music in the Spotify app.
 
-**Current state:** demo only. The Spotify connection comes next, and the full
-beginner guide will replace this page when it's done.
+You need Windows, Spotify Premium, and Node.js (the free program that runs
+Vinyl Room on your computer).
 
-## Try the demo
+## Set it up (once)
 
-1. Install the LTS version of Node.js from https://nodejs.org (keep the default choices).
-2. Double-click `start.bat`. Your browser opens the room.
-3. Move the mouse to show the controls.
-4. To stop, close the black "Vinyl Room" window.
+### 1. Install Node.js
+Download the **LTS** version from https://nodejs.org, run it, and keep the
+default choices.
+
+### 2. Start Vinyl Room
+Double-click `start.bat`. A black window opens, then your browser shows the
+room. This also creates a file called `config.json`, which you need in step 4.
+
+### 3. Create your Spotify developer app
+This is free, and tells Spotify that Vinyl Room is yours.
+
+1. Go to https://developer.spotify.com/dashboard and log in with your normal
+   Spotify account. Accept the terms if asked.
+2. Click **Create app**.
+3. App name: `Vinyl Room`. Description: `My private display`.
+4. Redirect URI: copy this exactly, then click **Add** if there is an Add button:
+
+   `http://127.0.0.1:8000/callback`
+
+5. If you're asked which API you plan to use, choose **Web API**.
+6. Tick the box to accept the terms, then click **Save**.
+
+### 4. Paste in your Client ID
+1. On your app's page (or under its **Settings**), copy the **Client ID**, a
+   long mix of letters and numbers. You don't need the client secret. Never
+   share it or paste it anywhere.
+2. In the Vinyl Room folder, right-click `config.json`, choose **Open with**,
+   then **Notepad**.
+3. Replace `PASTE_YOUR_CLIENT_ID_HERE` with your Client ID. Keep the quote marks:
+
+   `"clientId": "your client id here"`
+
+4. Save the file and refresh the Vinyl Room page.
+
+### 5. Connect
+Move the mouse, click **Connect Spotify**, and agree. Vinyl Room asks only to
+*see* what is playing. It cannot change anything.
+
+## Every day
+
+- **Start:** double-click `start.bat`.
+- **Stop:** close the black "Vinyl Room" window.
+- **Second monitor:** drag the browser window there, move the mouse, and click
+  **Full screen** (or press F11). Press Esc or F11 to leave.
+- **Controls:** move the mouse to show them. They fade after 3 seconds.
+
+A new album joins the pile after it has played for 3 seconds, so expect its
+cover about 3 to 8 seconds after it starts. **Clear pile** keeps the album
+that's playing now.
+
+To see the demo, open http://127.0.0.1:8000/?demo=1
+
+## Fixing problems
+
+| What you see | What to do |
+| --- | --- |
+| "Almost ready: paste your Client ID" | Do step 4 again, check that the quote marks are still there, then refresh. |
+| Spotify says "INVALID_CLIENT" or mentions the redirect URI | Open your app on the Spotify dashboard and check that the redirect URI is exactly `http://127.0.0.1:8000/callback`, not "localhost". Also check the Client ID. |
+| "Your Spotify login has ended" | Click **Connect Spotify** again. Spotify ends every login after about 6 months. |
+| "Spotify refused access" | Connect with the account that created the developer app, and check that it has Premium. |
+| "Can't reach Spotify" | Check your internet. The room reconnects by itself. |
+| "Spotify asked for a break" | Nothing to do. It continues by itself after the time shown. |
+| Music is playing but the room is still | Wait 30 seconds. If you're in a private session, turn it off in Spotify. |
+| "Another program is already using port 8000" | Close the other program, or restart your computer, then try again. |
+| The page won't load | Make sure the black window is open. If not, double-click `start.bat`. |
+
+## Privacy
+
+Vinyl Room runs only on your computer. Your login stays in your browser and
+goes only to Spotify. `config.json` is never uploaded to GitHub.
+**Disconnect Spotify** deletes the login. **Clear pile** removes the covers. To
+remove access completely, visit https://www.spotify.com/account/apps
+
+## Where the design departs from Spotify's guidelines
+
+Made for private, personal use:
+
+- The cover on the record is cropped to a circle and spins. **Plain label** turns this off.
+- Covers in the pile are tilted, turned, and partly cover each other. **Side by side** turns this off.
+- Covers have square corners, so none of the artwork is trimmed. Spotify suggests slightly rounded ones.
+- After 5 minutes without music the whole room dims, including the covers.
+- Covers and song titles link to Spotify without the wording "Open Spotify".
+- Spotify's policy says not to synchronize recordings with visuals. The room
+  reacts only to play, pause and album changes, and never analyzes the sound.
 
 ## For developers
 
 - `node --test` runs the automated tests.
-- `node tools/screenshot.mjs` checks the demo in a real browser and saves pictures in `screenshots/`.
+- `node tools/screenshot.mjs` checks everything in a real browser, using a
+  pretend Spotify, and saves pictures in `screenshots/`.
