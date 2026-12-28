@@ -17,6 +17,9 @@ pause
 exit /b 1
 
 :check
+rem First run: make the settings file your Client ID goes in.
+if not exist config.json copy config.example.json config.json >nul
+
 rem If Vinyl Room is already running, just open it.
 curl -s -I --max-time 2 http://127.0.0.1:8000/ | findstr /i "X-Vinyl-Room" >nul
 if not errorlevel 1 (
