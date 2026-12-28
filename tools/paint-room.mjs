@@ -1,0 +1,30 @@
+// Developer tool: repaints public/room/lamp-on.webp and lamp-off.webp from
+// tools/art/paint.js. Run it only after changing the painting.
+
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { openBrowser } from './browser.mjs';
+
+const SCALE = 1.6; // one painted pixel per screen pixel at 2560x1440
+const here = (path) => fileURLToPath(new URL(path, import.meta.url));
+mkdirSync(here('../public/room/'), { recursive: true });
+const source = Buffer.from(readFileSync(here('./art/paint.js'))).toString('base64');
+
+async function save(name, lit) {
+  const problems = [];
+  const browser = await openBrowser({ width: 800, height: 600, onError: (e) => problems.push(e) });
+  try {
+    const data = await browser.js(`(async () => {
+      try {
+        const { paint } = await import('data:text/javascript;base64,${source}');
+        const canvas = paint({ scale: ${SCALE}, lit: ${lit} });
+        return canvas.toDataURL('image/webp', .9);
+      } catch (e) { return 'error ' + e.stack; }
+    })()`);
+    if (!data?.startsWith('data:image/webp')) throw new Error(`${name}: ${data} ${problems}`);
+    const bytes = Buffer.from(data.split(',')[1], 'base64');
+    writeFileSync(here(`../public/room/${name}.webp`), bytes);
+    console.log(`${name}: ${(bytes.length / 1e6).toFixed(2)} MB`);
+  } finally { await browser.close(); }
+}
+await Promise.all([save('lamp-on', true), save('lamp-off', false)]);
