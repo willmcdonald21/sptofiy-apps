@@ -77,7 +77,8 @@ This version can play the music itself, so casting its tab to a TV sends the
 picture and the sound together.
 
 1. Close the normal Vinyl Room window, then start this folder's `start.bat`.
-2. In Google Chrome, click **Allow sound here** and agree. You only do this once.
+2. In Google Chrome, move the mouse, click **Allow sound here** and agree. You only do this
+   once. If the button already says **Play sound here**, skip this step.
 3. Click **Play sound here**. Your music moves to a device called **Vinyl Room**.
 4. In Chrome's menu, choose **Cast, save, and share**, then **Cast**, and pick the TV.
 

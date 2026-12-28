@@ -32,7 +32,7 @@ export function createSound({
 
   function show(next = state) {
     state = next;
-    button.hidden = !auth.connected || !auth.canControl;
+    button.hidden = !auth.connected;
     button.textContent = !auth.canStream ? 'Allow sound here'
       : { off: 'Play sound here', starting: 'Starting sound…', on: 'Stop sound here', blocked: 'Play sound here' }[state];
     button.ariaPressed = String(state === 'on');

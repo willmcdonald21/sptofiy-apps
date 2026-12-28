@@ -101,3 +101,9 @@ test('disconnecting Spotify stops the sound and hides the button', async () => {
   s.sound.refresh();
   assert.deepEqual([p.closed, s.button.hidden], [true, true]);
 });
+
+test('a login from before the playback buttons existed is still offered sound', () => {
+  const button = {};
+  createSound({ auth: { connected: true, canControl: false, canStream: false }, button });
+  assert.deepEqual([button.hidden, button.textContent], [false, 'Allow sound here']);
+});
