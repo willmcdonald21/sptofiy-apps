@@ -55,6 +55,8 @@ once.
 ## Every day
 
 - **Start:** double-click `start.bat`.
+- **Desktop icon:** right-click `start.bat` and make a desktop shortcut. In the
+  shortcut's **Properties**, choose **Change Icon** and pick `vinyl-room.ico`.
 - **Stop:** close the black "Vinyl Room" window.
 - **Second monitor:** drag the browser window there and click the **Full screen**
   corners in the control bar (or press F11). Press Esc or F11 to leave.
