@@ -1,12 +1,12 @@
 // Rain on the window: a small canvas, drawn about 30 times a second.
 
-const WIDTH = 680;
-const HEIGHT = 246;
+const WIDTH = 672;
+const HEIGHT = 262;
 const FRAME_MS = 33;
 
 export function createRain(canvas) {
   const ctx = canvas.getContext('2d');
-  const drops = Array.from({ length: 110 }, () => ({
+  const drops = Array.from({ length: 150 }, () => ({
     x: Math.random() * (WIDTH + 60),
     y: Math.random() * HEIGHT,
     len: 9 + Math.random() * 17,

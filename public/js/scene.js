@@ -1,6 +1,6 @@
 // Draws what it is told: the room, the record player and the covers.
 
-import { armArt, backArt, frontArt } from './art.js';
+import { armArt } from './art.js';
 import { createRain } from './rain.js';
 
 const TURN_MS = 4800;   // one calm turn of the record
@@ -11,8 +11,6 @@ export function createScene(doc = document) {
   const $ = (id) => doc.getElementById(id);
   const body = doc.body;
   const stage = $('stage');
-  $('back').innerHTML = backArt();
-  $('front').innerHTML = frontArt();
   $('arm').innerHTML = armArt();
 
   const rain = createRain($('rain'));
@@ -148,7 +146,7 @@ export function createScene(doc = document) {
 /** Places for covers that never overlap: the current one large, others small. */
 export function sideBySideSpots(count) {
   const left = 930;
-  const top = 368;
+  const top = 382; // just clear of the lamp's foot
   const big = 325;
   const gap = 12;
   const columns = count <= 9 ? 2 : 3;
