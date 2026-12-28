@@ -2,7 +2,8 @@
 //   node tools/soak.mjs memory   runs the clock 100 times faster, with a new album
 //                                every few "seconds", and watches for growth
 //                                (add a number for more minutes: memory 5)
-//   node tools/soak.mjs repaint  redecorates again and again, and watches for growth
+//   node tools/soak.mjs repaint  redecorates and changes the back wall again and again,
+//                                and watches for growth
 //   node tools/soak.mjs cpu      measures processor use at normal speed
 //   add snow or fireplace to memory or cpu to check those instead of rain
 // Everything addressed to Spotify is answered here; nothing leaves this computer.
@@ -117,9 +118,10 @@ try {
   } else if (mode === 'repaint') {
     const room = `document.querySelector('#lamp-on').src`;
     const colors = ['forest', 'midnight', 'terracotta', 'mocha'];
+    const views = ['snow', 'fireplace', 'rain'];
     const samples = [];
     for (let i = 0; i < 12; i++) {
-      await js(`{ window.was = ${room}.length + ${room}.slice(-200); document.querySelector('[data-choice=wall-${colors[i % 4]}]').click(); }`);
+      await js(`{ window.was = ${room}.length + ${room}.slice(-200); document.querySelector('[data-choice=wall-${colors[i % 4]}]').click(); document.querySelector('[data-choice=view-${views[i % 3]}]').click(); }`);
       let waited = 0;
       while (await js(`${room}.length + ${room}.slice(-200) === window.was`) && waited++ < 200) await sleep(100);
       if (waited >= 200) { problems.push('a repaint never finished'); break; }
@@ -148,7 +150,7 @@ try {
     await js(`document.querySelector('#controls').dispatchEvent(new Event('pointerenter')); document.querySelector('#handle').click()`); await sleep(500); await measure('  with the control bar showing');
     await js(`document.querySelector('#controls').dispatchEvent(new Event('pointerleave'))`);
     await js(`document.querySelector('#steam').style.display = 'none'`); await sleep(4000); await measure('  without steam');
-    await js(`document.querySelector('[data-range=${range}]').value = 0; document.querySelector('[data-range=${range}]').dispatchEvent(new Event('input'))`); await measure(`  and without ${view}`);
+    await js(`document.querySelector('[data-range=${range}]').value = 0; document.querySelector('[data-range=${range}]').dispatchEvent(new Event('input'))`); await measure(`  and without ${view === 'fireplace' ? 'flames' : view}`);
     await js(`document.querySelector('#steam').style.display = ''; document.querySelector('[data-range=${range}]').value = 60; document.querySelector('[data-range=${range}]').dispatchEvent(new Event('input'))`);
     const { result: { windowId } } = await send('Browser.getWindowForTarget');
     await send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'minimized' } }); await sleep(1000);

@@ -39,6 +39,14 @@ test('serves the page', async () => {
   assert.match(rules, /script-src 'self' https:\/\/sdk\.scdn\.co;/); // only Spotify's player
 });
 
+test('serves the back wall pictures and the city lights', async () => {
+  for (const [file, type] of [['city.webp', /^image\/webp/], ['city-lights.json', /^application\/json/]]) {
+    const res = await get(`/scenes/${file}`);
+    assert.equal(res.status, 200);
+    assert.match(res.headers['content-type'], type);
+  }
+});
+
 test('never serves files outside public', async () => {
   for (const path of ['/config.json', '/server.mjs', '/../package.json', '/../test/server.test.js',
     '/..%2ftest%2fserver.test.js', '/..%5ctest%5cserver.test.js', '/js/../../test/server.test.js',

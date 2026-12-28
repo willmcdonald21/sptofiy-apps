@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanDecor, isStandard } from '../public/js/decor.js';
-import { BACK_WALL, CHOICES, RIGHT_WALL, STANDARD } from '../public/js/paint.js';
+import { existsSync } from 'node:fs';
+import { ART, BACK_WALL, CHOICES, RIGHT_WALL, STANDARD } from '../public/js/paint.js';
 
 test('nothing saved, or damaged data, gives the standard room', () => {
   for (const saved of [null, undefined, 'x', { wall: 'nope', photos: 'x', rightWall: 'yes' }, { mug: 'constructor', photos: [{}, 5] }]) {
@@ -37,6 +38,11 @@ test('the back wall can be rain, snow or a fireplace, and starts with rain', () 
     assert.equal(cleanDecor({ view: key }).view, key);
     assert.equal(isStandard(cleanDecor({ view: key })), key === 'rain');
   }
+});
+
+test('every back wall has its picture', () => {
+  assert.deepEqual(Object.keys(ART), Object.keys(BACK_WALL));
+  for (const { src } of Object.values(ART)) assert.ok(existsSync(new URL(`../public${src}`, import.meta.url)), src);
 });
 
 test('the standard room is the first choice of each kind', () => {

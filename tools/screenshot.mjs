@@ -9,6 +9,7 @@
 //  - switches between rain, snow and the fireplace
 //  - saves screenshots of a ready-made pile at each screen size
 // Usage: node tools/screenshot.mjs 1920x1080 2560x1440
+// Add the names of checks, such as controlBar, to run only those.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -19,7 +20,8 @@ import { openBrowser, sleep } from './browser.mjs';
 const covers640 = fileURLToPath(new URL('../public/covers/', import.meta.url));
 const out = fileURLToPath(new URL('../screenshots/', import.meta.url));
 mkdirSync(out, { recursive: true });
-const sizes = process.argv.slice(2);
+const sizes = process.argv.slice(2).filter((a) => /^\d+x\d+$/.test(a));
+const only = process.argv.slice(2).filter((a) => !sizes.includes(a));
 if (!sizes.length) sizes.push('1920x1080', '2560x1440', '3440x1440');
 
 const server = makeServer();
@@ -161,6 +163,8 @@ async function settingsAndMotion({ send, js, until, size }) {
     && document.querySelector('[data-range=lamp]').value === '20'
     && document.documentElement.style.getPropertyValue('--lamp') === '0.2'`);
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  // The city is drawn once its lights have loaded, and must then stay still.
+  await until(`document.querySelector('#view').getContext('2d').getImageData(0, 0, 672, 262).data.some(Boolean)`);
   await sleep(500);
   const moving = await js(`document.getAnimations().filter((a) => a.playState === 'running').length`);
   const picture = `document.querySelector('#view').toDataURL()`;
@@ -262,6 +266,8 @@ async function backWall(tools) {
     if (!await moves()) d.fail(`${view} does not move`);
   };
   await d.open(); await expect('rain', 'Rain');
+  await slide('rain', 0); await sleep(200); if (!await moves()) d.fail('the city stops when the rain does');
+  await slide('rain', 60);
   await d.repaint(() => d.pick('view-snow')); await expect('snow', 'Snow'); await d.look('20-snow');
   await d.repaint(() => d.pick('view-fireplace')); await expect('fireplace', 'Fire'); await d.look('21-fireplace');
   if (!await js(`document.querySelector('[data-choice=curtains-navy]').disabled`)) d.fail('curtains can be chosen without a window');
@@ -269,10 +275,20 @@ async function backWall(tools) {
   await d.lamp(0); await click('#decorate'); await d.look('23-fireplace-lamp-off');
   await slide('fire', 0); await sleep(200); if (await moves()) d.fail('the fire still moves at zero');
   await slide('fire', 40); if (!await moves()) d.fail('the fire did not come back');
-  await send('Page.reload'); await sleep(300); await until(`${d.room}.startsWith('data:')`); await expect('fireplace', 'Fire');
+  // A room painted by an older version is painted again; one from this version is not.
+  const store = (change) => js(`new Promise((ok) => { const open = indexedDB.open('vinylroom', 1); open.onsuccess = () => {
+    const s = open.result.transaction('decor', 'readwrite').objectStore('decor'), get = s.get('painting');
+    get.onsuccess = () => { const p = get.result; ${change}; s.put(p, 'painting').onsuccess = () => ok(true); }; }; })`);
+  const now = await js(d.room);
+  await send('Page.reload'); await sleep(300); await until(`${d.room}.startsWith('data:')`);
+  if (await js(d.room) !== now) d.fail('the saved room was not used');
+  await store('p.version--; p.on = p.off'); await send('Page.reload'); await sleep(300);
+  await until(`${d.room}.startsWith('data:')`); await expect('fireplace', 'Fire');
+  if (await js(`${d.room} === document.querySelector('#lamp-off').src`)) d.fail('an outdated room was not painted again');
   if (await js(`document.querySelector('[data-range=fire]').value + document.querySelector('[data-range=rain]').value`) !== '4060') d.fail('the sliders were not remembered separately');
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); await sleep(500);
-  if (await moves()) d.fail('the fire moves with reduced motion on');
+  const light = "[...document.querySelectorAll('#firelight > *')].map((e) => e.style.opacity).join()";
+  const before = await js(light); if (await moves() || before !== await js(light)) d.fail('the fire moves with reduced motion on');
   await send('Emulation.setEmulatedMedia', { features: [] });
   await js(`[...document.querySelectorAll('#decor button')].find((b) => b.textContent === 'Reset room').click()`); await expect('rain', 'Rain');
 }
@@ -507,9 +523,11 @@ async function soundHere(tools) {
 }
 
 // Repainting keeps the processor busy, so it waits until the checks that depend on timing are done.
-const together = (list) => Promise.allSettled(list.map(([size, scenario]) => run(size, scenario)));
+const together = (list) => Promise.allSettled(list.filter(([, scenario]) => !only.length || only.includes(scenario.name)).map(([size, scenario]) => run(size, scenario)));
 const results = [
-  ...await together([['1920x1080', buttons], ['1920x1080', moreButtons], ['2560x1440', pretendSpotify], ['1920x1080', playbackControls], ['1920x1080', soundHere], ['1920x1080', settingsAndMotion], ['1920x1080', controlBar], ...sizes.map((s) => [s, looks])]),
+  ...await together([['1920x1080', buttons], ['1920x1080', moreButtons], ['2560x1440', pretendSpotify], ['1920x1080', playbackControls], ['1920x1080', soundHere], ['1920x1080', settingsAndMotion], ['1920x1080', controlBar]]),
+  // apart from the timed checks above, which a busy computer upsets
+  ...await together(sizes.map((s) => [s, looks])),
   ...await together([['2560x1440', decorateWall], ['2560x1440', decorateColors], ['1920x1080', decorateForest], ['3440x1440', backWall]]),
 ];
 for (const r of results) if (r.status === 'rejected') problems.push(String(r.reason));
