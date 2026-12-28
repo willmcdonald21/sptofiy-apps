@@ -5,7 +5,10 @@ const AUTHORIZE_URL = 'https://accounts.spotify.com/authorize';
 const TOKEN_URL = 'https://accounts.spotify.com/api/token';
 // See what is playing and what is next; press play, pause and skip, and add to the queue.
 const CONTROL = 'user-modify-playback-state';
-const SCOPE = `user-read-playback-state ${CONTROL}`;
+// Play music in this page. Spotify's player also insists on the email and account
+// permissions; Vinyl Room never asks for that information.
+const STREAM = 'streaming';
+const SCOPE = `user-read-playback-state ${CONTROL} ${STREAM} user-read-email user-read-private`;
 const TOKENS_KEY = 'vinylroom.tokens';
 const LOGIN_KEY = 'vinylroom.login';
 const EARLY_MS = 60_000; // refresh a minute before the token runs out
@@ -33,6 +36,7 @@ export function createAuth({
     const t = read(storage, TOKENS_KEY);
     return t?.refresh && t?.access ? t : null;
   };
+  const allowed = (permission) => (tokens()?.scope ?? '').split(' ').includes(permission);
   const forget = () => storage.removeItem(TOKENS_KEY);
 
   function save(data, old) {
@@ -87,7 +91,9 @@ export function createAuth({
   return {
     get connected() { return tokens() !== null; },
     /** False for a login made before Vinyl Room had playback buttons. */
-    get canControl() { return (tokens()?.scope ?? '').split(' ').includes(CONTROL); },
+    get canControl() { return allowed(CONTROL); },
+    /** False until the permission to play sound in this page is given. */
+    get canStream() { return allowed(STREAM); },
 
     /** Prepare a login and return the Spotify address to open. */
     async startLogin() {
