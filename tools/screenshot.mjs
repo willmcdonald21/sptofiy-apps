@@ -4,6 +4,7 @@
 //  - presses every playback button, and adds a song to the queue
 //  - checks keep awake, saved settings and reduced motion
 //  - decorates the room, with test photos, and checks it is remembered
+//  - switches between rain, snow and the fireplace
 //  - saves screenshots of a ready-made pile at each screen size
 // Usage: node tools/screenshot.mjs 1920x1080 2560x1440
 
@@ -159,7 +160,7 @@ async function settingsAndMotion({ send, js, until, size }) {
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await sleep(500);
   const moving = await js(`document.getAnimations().filter((a) => a.playState === 'running').length`);
-  const picture = `document.querySelector('#rain').toDataURL()`;
+  const picture = `document.querySelector('#view').toDataURL()`;
   const before = await js(picture); await sleep(300);
   if (moving || before !== await js(picture)) fail('something still moves with reduced motion on');
   console.log(`done ${size} keep awake, saved settings, reduced motion`);
@@ -242,6 +243,35 @@ async function decorateForest(tools) {
   await d.open();
   await d.repaint(async () => { await d.pick('wall-forest', 'curtains-gold', 'wood-driftwood', 'shade-sage', 'mug-cream'); await d.photo(0, 700, 1000); await d.photoReady(0); await d.photo(1, 1200, 800); await d.photoReady(1); });
   await d.look('16-forest'); await d.lamp(0); await d.look('17-forest-lamp-off');
+}
+
+// Rain, snow and the fireplace, each with its own slider.
+async function backWall(tools) {
+  const { send, js, click, until, shot, move } = tools;
+  const d = decorator(tools);
+  const picture = `document.querySelector('#view').toDataURL()`;
+  const moves = async () => { const before = await js(picture); await sleep(300); return before !== await js(picture); };
+  const sliders = () => js(`[...document.querySelectorAll('[data-for]')].filter((l) => getComputedStyle(l).display !== 'none').map((l) => l.textContent.trim()).join()`);
+  const slide = (name, value) => js(`{ const l = document.querySelector('[data-range=${name}]'); l.value = ${value}; l.dispatchEvent(new Event('input')); }`);
+  const expect = async (view, slider) => {
+    await until(`document.body.dataset.view === '${view}'`);
+    if (await sliders() !== slider) d.fail(`${view} shows the sliders ${await sliders()}`);
+    if (!await moves()) d.fail(`${view} does not move`);
+  };
+  await d.open(); await expect('rain', 'Rain');
+  await d.repaint(() => d.pick('view-snow')); await expect('snow', 'Snow'); await d.look('20-snow');
+  await d.repaint(() => d.pick('view-fireplace')); await expect('fireplace', 'Fire'); await d.look('21-fireplace');
+  if (!await js(`document.querySelector('[data-choice=curtains-navy]').disabled`)) d.fail('curtains can be chosen without a window');
+  await click('#decorate'); await move(300); await sleep(700); await shot('22-back-wall-panel');
+  await d.lamp(0); await click('#decorate'); await d.look('23-fireplace-lamp-off');
+  await slide('fire', 0); await sleep(200); if (await moves()) d.fail('the fire still moves at zero');
+  await slide('fire', 40); if (!await moves()) d.fail('the fire did not come back');
+  await send('Page.reload'); await sleep(300); await until(`${d.room}.startsWith('data:')`); await expect('fireplace', 'Fire');
+  if (await js(`document.querySelector('[data-range=fire]').value + document.querySelector('[data-range=rain]').value`) !== '4060') d.fail('the sliders were not remembered separately');
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); await sleep(500);
+  if (await moves()) d.fail('the fire moves with reduced motion on');
+  await send('Emulation.setEmulatedMedia', { features: [] });
+  await js(`[...document.querySelectorAll('#decor button')].find((b) => b.textContent === 'Reset room').click()`); await expect('rain', 'Rain');
 }
 
 // Everything addressed to Spotify is answered here; nothing leaves this computer.
@@ -382,7 +412,12 @@ async function playbackControls(tools) {
   }
 }
 
-const results = await Promise.allSettled([run('1920x1080', buttons), run('1920x1080', moreButtons), run('2560x1440', pretendSpotify), run('1920x1080', playbackControls), run('1920x1080', settingsAndMotion), run('2560x1440', decorateWall), run('2560x1440', decorateColors), run('1920x1080', decorateForest), ...sizes.map((s) => run(s, looks))]);
+// Repainting keeps the processor busy, so it waits until the checks that depend on timing are done.
+const together = (list) => Promise.allSettled(list.map(([size, scenario]) => run(size, scenario)));
+const results = [
+  ...await together([['1920x1080', buttons], ['1920x1080', moreButtons], ['2560x1440', pretendSpotify], ['1920x1080', playbackControls], ['1920x1080', settingsAndMotion], ...sizes.map((s) => [s, looks])]),
+  ...await together([['2560x1440', decorateWall], ['2560x1440', decorateColors], ['1920x1080', decorateForest], ['3440x1440', backWall]]),
+];
 for (const r of results) if (r.status === 'rejected') problems.push(String(r.reason));
 server.close();
 console.log(problems.length ? `\nPROBLEMS\n${problems.join('\n')}` : '\nAll checks passed');

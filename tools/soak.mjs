@@ -4,6 +4,7 @@
 //                                (add a number for more minutes: memory 5)
 //   node tools/soak.mjs repaint  redecorates again and again, and watches for growth
 //   node tools/soak.mjs cpu      measures processor use at normal speed
+//   add snow or fireplace to memory or cpu to check those instead of rain
 // Everything addressed to Spotify is answered here; nothing leaves this computer.
 
 import { execFileSync } from 'node:child_process';
@@ -12,7 +13,10 @@ import { openBrowser, sleep } from './browser.mjs';
 
 const mode = process.argv[2] ?? 'memory';
 const SPEED = 100;
-const SAMPLES = 6 * Number(process.argv[3] ?? 1);
+const extra = process.argv.slice(3);
+const SAMPLES = 6 * (Number(extra.find((x) => x > 0)) || 1);
+const view = extra.find((x) => ['snow', 'fireplace'].includes(x)) ?? 'rain';
+const range = view === 'fireplace' ? 'fire' : view;
 let album = 0;
 let checks = 0;
 let refreshes = 0;
@@ -84,6 +88,12 @@ try {
   }
   await send('Page.navigate', { url: `${home}/` });
   await sleep(6000);
+  if (view !== 'rain') {
+    await js(`document.querySelector('[data-choice=view-${view}]').click()`);
+    for (let i = 0; i < 300 && await js(`document.body.dataset.view !== '${view}'`); i++) await sleep(100);
+    if (await js(`document.body.dataset.view !== '${view}'`)) problems.push(`${view} never appeared`);
+    await sleep(2000);
+  }
 
   if (mode === 'memory') {
     const samples = [];
@@ -133,19 +143,19 @@ try {
       const parts = Object.entries(to).map(([k, v]) => [k.replace(/\d+/, ''), ((v - (from[k] ?? 0)) / seconds) * 100]);
       console.log(`${name}: ${parts.reduce((s, p) => s + p[1], 0).toFixed(1)}% of one core  (${parts.map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', ')})`);
     };
-    await measure('playing');
+    await measure(`playing, ${view}`);
     await js(`document.querySelector('#steam').style.display = 'none'`); await measure('  without steam');
-    await js(`document.querySelector('[data-range=rain]').value = 0; document.querySelector('[data-range=rain]').dispatchEvent(new Event('input'))`); await measure('  and without rain');
-    await js(`document.querySelector('#steam').style.display = ''; document.querySelector('[data-range=rain]').value = 60; document.querySelector('[data-range=rain]').dispatchEvent(new Event('input'))`);
+    await js(`document.querySelector('[data-range=${range}]').value = 0; document.querySelector('[data-range=${range}]').dispatchEvent(new Event('input'))`); await measure(`  and without ${view}`);
+    await js(`document.querySelector('#steam').style.display = ''; document.querySelector('[data-range=${range}]').value = 60; document.querySelector('[data-range=${range}]').dispatchEvent(new Event('input'))`);
     const { result: { windowId } } = await send('Browser.getWindowForTarget');
     await send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'minimized' } }); await sleep(1000);
     let hidden = await js('document.hidden');
     if (!hidden) { await sendToBrowser('Target.createTarget', { url: 'about:blank' }); await sleep(1000); hidden = await js('document.hidden'); }
     if (hidden) {
       await measure('page hidden');
-      const picture = `document.querySelector('#rain').toDataURL()`;
+      const picture = `document.querySelector('#view').toDataURL()`;
       const before = await js(picture); await sleep(500);
-      if (before !== await js(picture)) problems.push('rain still moving while hidden');
+      if (before !== await js(picture)) problems.push(`${view} still moving while hidden`);
       if (await js(`document.querySelector('#record').getAnimations()[0].playState`) !== 'paused') problems.push('record still spinning while hidden');
     } else problems.push('could not hide the page to test it');
   }
