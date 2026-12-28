@@ -2,6 +2,7 @@
 //  - presses every demo button once and confirms the label matches the top cover
 //  - logs in to a pretend Spotify and plays three albums
 //  - checks keep awake, saved settings and reduced motion
+//  - decorates the room, with test photos, and checks it is remembered
 //  - saves screenshots of a ready-made pile at each screen size
 // Usage: node tools/screenshot.mjs 1920x1080 2560x1440
 
@@ -21,6 +22,10 @@ const server = makeServer();
 await new Promise((ok) => { server.listen(0, '127.0.0.1', ok); });
 const url = `http://127.0.0.1:${server.address().port}/?demo=1`;
 const problems = [];
+
+// Requests not answered yet, to explain a page that didn't load.
+const waiting = new Set();
+server.prependListener('request', (req, res) => { waiting.add(req.url); res.on('close', () => waiting.delete(req.url)); });
 
 // The pretend internet outage makes the browser log this one on purpose.
 const expected = (entry) => entry.url?.endsWith('/api/player') && entry.text.includes('502');
@@ -56,7 +61,10 @@ async function run(size, scenario) {
           overflow: document.documentElement.scrollWidth > innerWidth || document.documentElement.scrollHeight > innerHeight };
       })()`);
       const ok = s.same && s.count === count && !s.overflow;
-      if (!ok) problems.push(`${size} ${step}: ${JSON.stringify(s)}, expected ${count} covers`);
+      if (!ok) {
+        const loaded = await js(`document.readyState + ', loaded ' + performance.getEntriesByType('resource').map((r) => r.name.split('/').pop() + ' ' + r.responseStatus).join(', ')`);
+        problems.push(`${size} ${step}: ${JSON.stringify(s)}, expected ${count} covers. Page: ${loaded}. Unanswered: ${[...waiting].join(', ') || 'none'}`);
+      }
       console.log(`${ok ? 'ok  ' : 'FAIL'} ${size} ${step}: ${s.order}`);
       return s;
     };
@@ -154,6 +162,85 @@ async function settingsAndMotion({ send, js, until, size }) {
   console.log(`done ${size} keep awake, saved settings, reduced motion`);
 }
 
+// Helpers shared by the decorating checks.
+function decorator({ js, click, until, seed, send, shot, check, size }) {
+  const room = `document.querySelector('#lamp-on').src`;
+  const d = {
+    room,
+    fail: (text) => problems.push(`${size} decorate: ${text}`),
+    open: async () => {
+      await send('Page.navigate', { url }); await until(`${room}.endsWith('lamp-on.webp') && ${covers(1)}`);
+      await js(seed(6)); await send('Page.reload'); await sleep(300); await until(`${room}.endsWith('lamp-on.webp')`);
+    },
+    pick: async (...names) => { for (const n of names) await click(`[data-choice=${n}]`); },
+    // Run some choices, then wait for the painting that follows them.
+    repaint: async (choices) => {
+      const before = await js(room); const start = Date.now();
+      await choices();
+      for (let i = 0; i < 400 && await js(`${room} === ${JSON.stringify(before)}`); i++) await sleep(100);
+      await until(`${room} !== ${JSON.stringify(before)} && !document.querySelector('#message').classList.contains('show')`);
+      console.log(`done ${size} repainted in ${((Date.now() - start) / 1000).toFixed(1)}s`);
+    },
+    lamp: (value) => js(`{ const l = document.querySelector('[data-range=lamp]'); l.value = ${value}; l.dispatchEvent(new Event('input')); }`),
+    look: async (name) => {
+      await js(`document.body.classList.add('quiet')`); await sleep(1000);
+      await check(`decorated ${name}`, 6); await shot(name);
+    },
+    // Pretend to choose a photo: sky, sun and hills.
+    photo: (index, w, h) => js(`(async () => {
+      const c = new OffscreenCanvas(${w}, ${h}), g = c.getContext('2d');
+      g.fillStyle = '#7fb4d8'; g.fillRect(0, 0, ${w}, ${h}); g.fillStyle = '#ffe9a0'; g.beginPath(); g.arc(${w * .7}, ${h * .3}, ${Math.min(w, h) * .12}, 0, 7); g.fill();
+      g.fillStyle = '#4f8a4c'; g.beginPath(); g.ellipse(${w * .3}, ${h}, ${w * .6}, ${h * .4}, 0, 0, 7); g.fill();
+      const files = new DataTransfer(); files.items.add(new File([await c.convertToBlob()], 'photo.png', { type: 'image/png' }));
+      const input = document.querySelectorAll('#decor input')[${index}]; input.files = files.files; input.dispatchEvent(new Event('change'));
+    })()`),
+    photoReady: (index) => until(`document.querySelectorAll('#decor input')[${index}].parentElement.firstChild.ariaPressed === 'true'`),
+    pressed: (name) => js(`document.querySelector('[data-choice=${name}]').ariaPressed === 'true'`),
+  };
+  return d;
+}
+
+// The three right walls with a wide and a tall photo, a refresh, and Reset.
+async function decorateWall(tools) {
+  const { send, js, click, until, shot, move } = tools;
+  const d = decorator(tools);
+  await d.open();
+  if (!await d.pressed('right-both')) d.fail('the room does not start with both');
+  await click('#decorate');
+  await d.repaint(async () => { await d.photo(0, 1200, 800); await d.photoReady(0); await d.photo(1, 700, 1000); await d.photoReady(1); });
+  await move(300); await sleep(700); await shot('8-panel');
+  await click('#decorate'); await d.look('9-both-photos');
+  await d.repaint(() => d.pick('right-bookshelf')); await d.look('10-bookshelf-only');
+  if (!await js(`[...document.querySelectorAll('#decor input')].every((i) => i.parentElement.firstChild.disabled)`)) d.fail('photo buttons still work without frames');
+  await d.repaint(() => d.pick('right-pictures')); await d.look('11-pictures-only');
+  const before = await js(d.room);
+  await send('Page.reload'); await sleep(300); await until(`${d.room}.startsWith('data:')`);
+  if (await js(d.room) !== before || !await d.pressed('right-pictures')) d.fail('the room was not remembered');
+  await js(`[...document.querySelectorAll('#decor button')].find((b) => b.textContent === 'Reset room').click()`);
+  await until(`${d.room}.endsWith('lamp-on.webp')`);
+  if (!await d.pressed('right-both') || await js(`[...document.querySelectorAll('#decor input')].some((i) => i.parentElement.firstChild.ariaPressed === 'true')`)) d.fail('Reset did not restore the room');
+}
+
+// Every colour once. Quick changes in a row: only the last may appear.
+async function decorateColors(tools) {
+  const { js, until, click } = tools;
+  const d = decorator(tools);
+  await d.open();
+  await d.repaint(() => d.pick('wall-midnight', 'curtains-navy', 'wood-espresso', 'mug-plum')); await d.look('12-midnight');
+  await js(`window.rooms = 0; new MutationObserver(() => { window.rooms++; }).observe(document.querySelector('#lamp-on'), { attributes: true, attributeFilter: ['src'] })`);
+  await d.repaint(async () => { await d.pick('wall-mocha', 'wood-cherry'); await sleep(700); await d.pick('wall-terracotta', 'curtains-linen', 'wood-honey', 'mug-sage'); });
+  await d.look('13-terracotta');
+  if (await js('window.rooms') !== 1) d.fail('an unfinished choice appeared');
+  await d.repaint(() => d.pick('wall-mocha', 'curtains-emerald', 'wood-cherry', 'mug-terracotta')); await d.look('14-mocha');
+  await d.lamp(0); await d.look('15-mocha-lamp-off');
+}
+async function decorateForest(tools) {
+  const d = decorator(tools);
+  await d.open();
+  await d.repaint(async () => { await d.pick('wall-forest', 'curtains-gold', 'wood-driftwood', 'mug-cream'); await d.photo(0, 700, 1000); await d.photoReady(0); await d.photo(1, 1200, 800); await d.photoReady(1); });
+  await d.look('16-forest'); await d.lamp(0); await d.look('17-forest-lamp-off');
+}
+
 // Everything addressed to Spotify is answered here; nothing leaves this computer.
 async function pretendSpotify({ send, js, click, shot, quiet, check, until, size, intercept }) {
   let playing = null;
@@ -216,7 +303,7 @@ async function pretendSpotify({ send, js, click, shot, quiet, check, until, size
   }
 }
 
-const results = await Promise.allSettled([run('1920x1080', buttons), run('1920x1080', moreButtons), run('2560x1440', pretendSpotify), run('1920x1080', settingsAndMotion), ...sizes.map((s) => run(s, looks))]);
+const results = await Promise.allSettled([run('1920x1080', buttons), run('1920x1080', moreButtons), run('2560x1440', pretendSpotify), run('1920x1080', settingsAndMotion), run('2560x1440', decorateWall), run('2560x1440', decorateColors), run('1920x1080', decorateForest), ...sizes.map((s) => run(s, looks))]);
 for (const r of results) if (r.status === 'rejected') problems.push(String(r.reason));
 server.close();
 console.log(problems.length ? `\nPROBLEMS\n${problems.join('\n')}` : '\nAll checks passed');

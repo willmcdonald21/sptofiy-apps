@@ -2,6 +2,7 @@
 //   node tools/soak.mjs memory   runs the clock 100 times faster, with a new album
 //                                every few "seconds", and watches for growth
 //                                (add a number for more minutes: memory 5)
+//   node tools/soak.mjs repaint  redecorates again and again, and watches for growth
 //   node tools/soak.mjs cpu      measures processor use at normal speed
 // Everything addressed to Spotify is answered here; nothing leaves this computer.
 
@@ -103,6 +104,24 @@ try {
     if (b.heapMB > a.heapMB + 1) problems.push('script memory grew');
     if (b.nodes > a.nodes + 100 || b.listeners > a.listeners + 20) problems.push('page elements or listeners grew');
     if (await js(`document.querySelectorAll('.cover').length`) !== 12) problems.push('the pile is not at 12');
+  } else if (mode === 'repaint') {
+    const room = `document.querySelector('#lamp-on').src`;
+    const colors = ['forest', 'midnight', 'terracotta', 'mocha'];
+    const samples = [];
+    for (let i = 0; i < 12; i++) {
+      await js(`{ window.was = ${room}.length + ${room}.slice(-200); document.querySelector('[data-choice=wall-${colors[i % 4]}]').click(); }`);
+      let waited = 0;
+      while (await js(`${room}.length + ${room}.slice(-200) === window.was`) && waited++ < 200) await sleep(100);
+      if (waited >= 200) { problems.push('a repaint never finished'); break; }
+      await sleep(300);
+      await send('HeapProfiler.collectGarbage');
+      const all = await processes();
+      const mb = (type) => megabytes(all.filter((p) => p.type === type).map((p) => p.id));
+      samples.push({ repaint: i + 1, pageMB: mb('renderer'), graphicsMB: mb('GPU'), nodes: (await send('Memory.getDOMCounters')).result.nodes });
+      console.log(JSON.stringify(samples.at(-1)));
+    }
+    const most = (part, key) => Math.max(...part.map((s) => s[key]));
+    for (const key of ['pageMB', 'graphicsMB']) if (most(samples.slice(8), key) > most(samples.slice(2, 8), key) + 60) problems.push(`${key} keeps growing with each repaint`);
   } else {
     const gpu = (await sendToBrowser('SystemInfo.getInfo')).result.gpu;
     console.log(`graphics: ${gpu.devices[0]?.deviceString || gpu.auxAttributes?.glRenderer}; ${gpu.auxAttributes?.glRenderer ?? ''}`);
