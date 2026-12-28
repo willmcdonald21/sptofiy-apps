@@ -24,16 +24,10 @@ function onPicture(ctx, { x, y, w }, draw) {
   ctx.restore();
 }
 
-async function loadLights() {
-  const answer = await fetch('/scenes/city-lights.json');
-  if (!answer.ok) throw new Error('city-lights.json is missing');
-  return answer.json();
-}
-
 // The city: rain, windows that go on and off, and slow red lights on the roofs.
 async function createCity() {
   const W = 2000, H = 760;
-  const { windows, beacons } = await loadLights();
+  const { windows, beacons } = (await import('/scenes/city-lights.js')).default;
   const warm = [[255, 196, 112], [255, 178, 88], [255, 212, 146], [255, 164, 74], [255, 226, 180], [196, 212, 240]];
   const lights = windows.map(([q, on, color]) => {
     const [r, g, b] = on ? color : warm[Math.floor(Math.random() * Math.random() * warm.length)];

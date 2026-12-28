@@ -40,7 +40,7 @@ test('serves the page', async () => {
 });
 
 test('serves the back wall pictures and the city lights', async () => {
-  for (const [file, type] of [['city.webp', /^image\/webp/], ['city-lights.json', /^application\/json/]]) {
+  for (const [file, type] of [['city.webp', /^image\/webp/], ['city-lights.js', /^text\/javascript/]]) {
     const res = await get(`/scenes/${file}`);
     assert.equal(res.status, 200);
     assert.match(res.headers['content-type'], type);
