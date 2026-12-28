@@ -1,14 +1,17 @@
+import { createAuth } from './auth.js';
 import { createControls, createMessage } from './controls.js';
 import { createDemo } from './demo.js';
 import { createPile } from './pile.js';
+import { createPlayback } from './playback.js';
 import { createRoom, loadImage } from './room.js';
 import { createScene } from './scene.js';
 import { createSettings, readJson, writeJson } from './settings.js';
 
-const PILE_KEY = 'vinylroom.pile.demo'; // the demo never mixes with your real pile
+const isDemo = new URLSearchParams(location.search).get('demo') === '1';
+const PILE_KEY = isDemo ? 'vinylroom.pile.demo' : 'vinylroom.pile'; // kept apart
 
 const scene = createScene();
-const say = createMessage(document.getElementById('message'));
+const { say, problem } = createMessage(document.getElementById('message'));
 const pile = createPile({ saved: readJson(localStorage, PILE_KEY) });
 const room = createRoom({
   pile, scene, loadImage,
@@ -24,4 +27,88 @@ function apply(values) {
 }
 apply(settings.values);
 
-createDemo({ room, pile, say });
+if (isDemo) {
+  createDemo({ room, pile, say });
+  const leave = document.getElementById('connect');
+  leave.textContent = 'Leave demo';
+  leave.onclick = () => { location.href = '/'; };
+} else {
+  startSpotify();
+}
+
+async function startSpotify() {
+  document.getElementById('spotify-logo').hidden = false;
+  const button = document.getElementById('connect');
+  const query = location.search;
+  const returning = location.pathname === '/callback';
+  if (returning) history.replaceState(null, '', '/'); // keep the login code out of the address bar
+
+  let clientId = '';
+  try { clientId = (await (await fetch('/app-config')).json()).clientId; } catch { /* handled below */ }
+  if (!clientId) {
+    problem('Almost ready: paste your Client ID into config.json, then refresh this page. The README shows how.');
+    button.onclick = () => say('First paste your Client ID into config.json');
+    return;
+  }
+
+  const auth = createAuth({
+    clientId,
+    redirectUri: `${location.origin}/callback`,
+    storage: localStorage,
+    session: sessionStorage,
+  });
+  const playback = createPlayback({
+    auth,
+    onReport: (report) => room.update(report),
+    onProblem: problem,
+    onExpired: (kind) => showDisconnected(kind === 'config'
+      ? "Spotify doesn't recognize the Client ID. Check config.json, then refresh."
+      : 'Your Spotify login has ended. Move the mouse and choose Connect Spotify.'),
+    dueIn: () => pile.dueIn(),
+    isHidden: () => document.hidden,
+  });
+
+  function showDisconnected(text) {
+    button.textContent = 'Connect Spotify';
+    room.update({ kind: 'none', playing: false });
+    problem(text);
+  }
+  function showConnected() {
+    button.textContent = 'Disconnect Spotify';
+    problem(null);
+    playback.start();
+  }
+
+  button.onclick = async () => {
+    if (!auth.connected) { location.href = await auth.startLogin(); return; }
+    playback.stop();
+    auth.disconnect();
+    showDisconnected('Spotify is disconnected. Move the mouse to connect again.');
+  };
+  addEventListener('online', () => playback.nudge());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) playback.nudge(); });
+  // Connected or disconnected in another tab.
+  addEventListener('storage', (event) => {
+    if (event.key !== 'vinylroom.tokens') return;
+    if (auth.connected) { showConnected(); return; }
+    playback.stop();
+    showDisconnected('Spotify is disconnected. Move the mouse to connect again.');
+  });
+
+  if (returning) {
+    try {
+      await auth.finishLogin(query);
+      say('Connected to Spotify');
+    } catch (err) {
+      if (!auth.connected) {
+        showDisconnected({
+          declined: "Spotify wasn't connected. Choose Connect Spotify whenever you're ready.",
+          config: "Spotify doesn't recognize the Client ID. Check config.json, then refresh.",
+        }[err.kind] ?? "The Spotify login didn't finish. Please choose Connect Spotify again.");
+        return;
+      }
+    }
+  }
+  if (auth.connected) showConnected();
+  else showDisconnected('Welcome! Move the mouse and choose Connect Spotify.');
+}
