@@ -32,6 +32,8 @@ export function createScene(doc = document) {
   function resize() {
     const scale = Math.min(innerWidth / 1600, innerHeight / 900);
     stage.style.setProperty('--scale', scale);
+    // Spotify's logo must never be shown smaller than 70 pixels wide.
+    stage.style.setProperty('--logo', `${Math.max(100, 72 / scale)}px`);
     rain.resize(scale);
   }
 
@@ -76,7 +78,8 @@ export function createScene(doc = document) {
     }
     if (cover.url) { el.href = cover.url; el.target = '_blank'; el.rel = 'noopener'; }
     const img = el.firstChild;
-    if (img.getAttribute('src') !== cover.image) { img.hidden = false; img.src = cover.image; }
+    if (!cover.image) img.hidden = true;
+    else if (img.getAttribute('src') !== cover.image) { img.hidden = false; img.src = cover.image; }
     img.alt = `${cover.name} by ${cover.artist}`;
     return el;
   }
@@ -113,14 +116,16 @@ export function createScene(doc = document) {
       const label = $('label-art');
       plain = plainRecord || !top;
       label.dataset.album = top?.id ?? '';
-      if (top && label.getAttribute('src') !== top.image) label.src = top.image;
-      if (!top) label.removeAttribute('src');
+      if (!top?.image) label.removeAttribute('src');
+      else if (label.getAttribute('src') !== top.image) label.src = top.image;
       const topImg = top && elements.get(top.id).firstChild;
       label.hidden = plain || topImg.hidden;
       label.onerror = () => { label.hidden = true; };
     },
-    showSong(title, artist) {
-      $('song').textContent = title;
+    showSong(title, artist, url = '') {
+      const song = $('song');
+      song.textContent = title;
+      if (url) song.href = url; else song.removeAttribute('href');
       $('artist').textContent = artist;
       $('caption').title = [title, artist].filter(Boolean).join(' – ');
     },

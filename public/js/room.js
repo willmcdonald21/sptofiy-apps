@@ -2,9 +2,10 @@
 // The demo uses this now, and Spotify playback will use the same path.
 
 export const IDLE_MS = 5 * 60 * 1000;
+const NO_SONG = { title: '', artist: '', url: '' };
 
 /**
- * A report is { kind, album, title, artist, playing } where kind is:
+ * A report is { kind, album, title, artist, url, playing } where kind is:
  *   'track' - a song with an album
  *   'plain' - something without an album cover (podcast, local file)
  *   'ad'    - leave the room as it is
@@ -19,13 +20,13 @@ export function createRoom({
   let plainSetting = false;
   let plainItem = false;
   let playing = false;
-  let song = { title: '', artist: '' };
+  let song = NO_SONG;
   let version = 0;
   let idleTimer = null;
 
   function draw() {
     scene.showCovers(pile.covers, { plainRecord: plainSetting || plainItem });
-    scene.showSong(song.title, song.artist);
+    scene.showSong(song.title, song.artist, song.url);
   }
 
   // Load the new cover first, so it appears on the pile and record together.
@@ -57,14 +58,14 @@ export function createRoom({
       if (report.kind === 'plain') {
         pile.observe({ album: null, playing: report.playing, now: now() });
         plainItem = true;
-        song = { title: report.title, artist: report.artist };
+        song = { title: report.title, artist: report.artist, url: report.url ?? '' };
         version++;
         draw();
         return;
       }
       const changed = pile.observe({ album: report.album, playing: report.playing, now: now() });
       if (pile.top?.id !== report.album.id) return; // still waiting its 3 seconds
-      const next = { title: report.title, artist: report.artist };
+      const next = { title: report.title, artist: report.artist, url: report.url ?? '' };
       const same = !changed && !plainItem && next.title === song.title && next.artist === song.artist;
       if (same) return;
       song = next;
@@ -74,7 +75,7 @@ export function createRoom({
     },
     clear() {
       pile.clear({ keepCurrent: playing && !plainItem });
-      if (!pile.top) song = { title: '', artist: '' };
+      if (!pile.top) song = NO_SONG;
       save(pile.serialize());
       version++;
       draw();

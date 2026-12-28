@@ -62,12 +62,27 @@ export function createControls({ settings, onClear, say, doc = document }) {
   };
 }
 
+/**
+ * The one small message line. say() shows a note for a few seconds;
+ * problem() stays until it is cleared with problem(null).
+ */
 export function createMessage(el) {
   let timer = 0;
-  return (text) => {
-    el.textContent = text;
-    el.classList.add('show');
-    clearTimeout(timer);
-    timer = setTimeout(() => el.classList.remove('show'), 3500);
+  let lasting = null;
+  function show(text) {
+    if (text) el.textContent = text;
+    el.classList.toggle('show', Boolean(text));
+  }
+  return {
+    say(text) {
+      show(text);
+      clearTimeout(timer);
+      timer = setTimeout(() => { timer = 0; show(lasting); }, 4000);
+    },
+    problem(text) {
+      if (text === lasting) return;
+      lasting = text;
+      if (!timer) show(lasting);
+    },
   };
 }

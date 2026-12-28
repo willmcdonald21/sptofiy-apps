@@ -112,14 +112,17 @@ a.cover:focus-visible { outline: 4px solid #ffd9a0; outline-offset: 4px; }
 .side-by-side #pile { left: 0; top: 0; }
 
 #caption {
-  position: absolute; left: 298px; top: 842px; width: 574px; height: 40px; display: flex; gap: 12px;
-  align-items: baseline; justify-content: center; font-size: 22px; white-space: nowrap;
+  position: absolute; left: 298px; top: 851px; width: 574px; height: 32px; display: flex; gap: 12px;
+  align-items: center; justify-content: center; font-size: 22px; white-space: nowrap;
   text-shadow: 0 1px 5px rgba(20,6,4,.9);
 }
-#caption span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-#song { font-weight: 600; flex: 0 1 auto; }
-#artist { opacity: .85; flex: 0 2 auto; }
-.no-song #caption span { display: none; }
+#song, #artist { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#song { font-weight: 600; flex: 0 1 auto; color: inherit; text-decoration: none; }
+#song[href]:hover { text-decoration: underline; }
+#spotify-logo { width: var(--logo, 100px); flex: none; margin-right: 6px; }
+#spotify-logo[hidden] { display: none; }
+#artist { opacity: .85; flex: 0 0 auto; max-width: 38%; }
+.no-song #song, .no-song #artist { display: none; }
 
 /* Steam: three soft wisps */
 #steam { position: absolute; left: 140px; top: 590px; filter: blur(7px); }
@@ -140,8 +143,12 @@ a.cover:focus-visible { outline: 4px solid #ffd9a0; outline-offset: 4px; }
 .idle #dim { opacity: .64; }
 
 /* Controls */
+/* The message sits below the controls, over the wall: never on a cover or title. */
+#top {
+  position: fixed; top: 20px; left: 16px; right: 16px; display: grid; gap: 12px; justify-items: center; pointer-events: none;
+}
 #controls {
-  position: fixed; top: 20px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px);
+  max-width: 100%; pointer-events: auto;
   padding: 12px 14px; display: grid; gap: 10px; border-radius: 16px; background: rgba(30,20,32,.94);
   box-shadow: 0 8px 30px rgba(0,0,0,.45); transition: opacity .5s, visibility .5s;
 }
@@ -159,7 +166,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid #ffd9a0; outline-
 input[type=range] { width: 100px; accent-color: #e2a566; }
 
 #message {
-  position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); padding: 9px 16px; border-radius: 12px;
+  padding: 9px 16px; border-radius: 12px;
   background: rgba(30,20,32,.92); font-size: 16px; opacity: 0; transition: opacity .5s; pointer-events: none;
 }
 #message.show { opacity: 1; }

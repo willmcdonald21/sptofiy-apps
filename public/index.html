@@ -33,12 +33,14 @@
 
     <div id="pile"></div>
 
-    <div id="caption"><span id="song"></span><span id="artist"></span></div>
+    <div id="caption">
+      <img id="spotify-logo" src="/spotify-logo-white.svg" alt="Spotify" hidden>
+      <a id="song" target="_blank" rel="noopener"></a><span id="artist"></span>
+    </div>
   </main>
   <div id="dim" aria-hidden="true"></div>
 
-  <div id="message" role="status"></div>
-
+  <div id="top">
   <nav id="controls" aria-label="Controls">
     <div class="row" id="demo-controls" hidden>
       <span class="tag">Demo</span>
@@ -49,7 +51,7 @@
     </div>
     <div class="row">
       <button id="fullscreen">Full screen</button>
-      <button id="connect" disabled title="Coming in the next phase">Connect Spotify</button>
+      <button id="connect">Connect Spotify</button>
       <button id="clear">Clear pile</button>
       <button data-toggle="sideBySide">Side by side</button>
       <button data-toggle="plainLabel">Plain label</button>
@@ -59,6 +61,8 @@
       <label>Lamp <input type="range" min="0" max="100" data-range="lamp"></label>
     </div>
   </nav>
+  <div id="message" role="status"></div>
+  </div>
   <script type="module" src="/js/main.js"></script>
 </body>
 </html>
