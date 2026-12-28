@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="wall" x1="0" x2="1"><stop offset="0" stop-color="#4a3a35"/><stop offset="1" stop-color="#a8683c"/></linearGradient>
+    <linearGradient id="sky" y2="1" x2="0"><stop offset="0" stop-color="#16244a"/><stop offset="1" stop-color="#5a5f9a"/></linearGradient>
+    <linearGradient id="wood" y2="1" x2="0"><stop offset="0" stop-color="#b8743f"/><stop offset="1" stop-color="#6e3d20"/></linearGradient>
+    <linearGradient id="shade" y2="1" x2="0"><stop offset="0" stop-color="#ffc56b"/><stop offset="1" stop-color="#fff0bd"/></linearGradient>
+    <radialGradient id="glow"><stop offset="0" stop-color="#ffd58a" stop-opacity=".85"/><stop offset="1" stop-color="#ffb45a" stop-opacity="0"/></radialGradient>
+    <clipPath id="card"><rect x="6" y="6" width="244" height="244" rx="52"/></clipPath>
+    <clipPath id="pane"><rect x="34" y="34" width="124" height="98" rx="8"/></clipPath>
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="256" height="256" fill="url(#wall)"/>
+    <rect x="24" y="24" width="144" height="118" rx="14" fill="#5b321c"/>
+    <g clip-path="url(#pane)">
+      <rect x="34" y="34" width="124" height="98" fill="url(#sky)"/>
+      <circle cx="62" cy="60" r="13" fill="#fff1cf"/>
+      <path d="M34 140V98h20V84h22v22h16V74h24v26h18V88h24v52z" fill="#111a35"/>
+      <g fill="#ffcf73"><path d="M60 92h6v7h-6zM98 82h6v7h-6zM106 96h6v7h-6zM142 98h6v7h-6zM42 106h6v7h-6zM122 108h6v7h-6z"/></g>
+      <g stroke="#cfe0ff" stroke-width="3.5" stroke-linecap="round" opacity=".75"><path d="M90 42l-5 16M124 48l-5 16M148 66l-5 16M50 82l-5 14M84 70l-4 13M112 62l-3 10"/></g>
+    </g>
+    <path d="M96 34v98" stroke="#5b321c" stroke-width="7"/>
+    <circle cx="207" cy="92" r="88" fill="url(#glow)"/>
+    <path d="M207 112v66" stroke="#e0a95c" stroke-width="8"/>
+    <path d="M188 60h38l18 54h-74z" fill="url(#shade)"/>
+    <rect y="176" width="256" height="80" fill="#4a2716"/>
+    <rect y="176" width="256" height="7" fill="#8a5230"/>
+    <rect x="28" y="184" width="188" height="48" rx="12" fill="url(#wood)"/>
+    <ellipse cx="112" cy="182" rx="80" ry="34" fill="#0d0b0d"/>
+    <ellipse cx="112" cy="178" rx="80" ry="34" fill="#211d22"/>
+    <g fill="none" stroke="#4b444d" stroke-width="2.5"><ellipse cx="112" cy="178" rx="65" ry="27"/><ellipse cx="112" cy="178" rx="50" ry="20.5"/></g>
+    <path d="M112 178L170 155A80 34 0 0 1 187 168z" fill="#fff" opacity=".2"/>
+    <ellipse cx="112" cy="178" rx="32" ry="13.5" fill="#e8813a"/>
+    <ellipse cx="112" cy="178" rx="5" ry="2.8" fill="#fff0d0"/>
+    <path d="M202 172L188 196 150 188" fill="none" stroke="#f0e2cc" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="202" cy="172" r="9" fill="#f0e2cc"/>
+  </g>
+</svg>
