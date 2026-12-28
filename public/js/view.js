@@ -149,89 +149,147 @@ async function createSnow() {
   return { draw };
 }
 
-// The hearth in paint.js puts the logs here, measured on this canvas.
-const FIRE = { x: 336, y: 206 };
-function createFire() {
-  // Layers from the back: [tongues, spread, height, half width, colour, strength]
-  const layers = [
-    [9, 112, 122, .24, '222,74,24', .62],
-    [8, 92, 98, .22, '255,128,34', .72],
-    [6, 68, 70, .22, '255,186,70', .8],
-    [4, 42, 40, .24, '255,236,172', .85],
-  ].map(([count, spread, height, width, color, strength]) => ({ color, strength, stops: null,
-    tongues: many(count, (_, i) => {
-      const at = count > 1 ? (i / (count - 1)) * 2 - 1 : 0;
-      return { x: at * spread + rand(-6, 6), height: height * (1 - .5 * at * at) * rand(.82, 1.12), width: width * rand(.85, 1.2),
-        pace: rand(1.5, 2.6), phase: rand(0, 7), lean: -at * .13 };
-    }) }));
-  const sparks = many(9, () => ({ life: rand(0, 1), x: rand(-70, 70), pace: rand(.16, .3), phase: rand(0, 7) }));
-  let time = 0;
-  return (ctx, dt, amount) => {
-    time += dt;
-    const size = .42 + .68 * amount;
-    ctx.save();
-    ctx.translate(FIRE.x, FIRE.y);
-    for (const layer of layers) {
-      if (!layer.stops) {
-        layer.stops = ctx.createLinearGradient(0, 0, 0, -1);
-        for (const [t, a] of [[0, 0], [.1, .3], [.34, .95], [.6, 1], [1, .2]]) layer.stops.addColorStop(t, `rgba(${layer.color},${a})`);
-      }
-      ctx.fillStyle = layer.stops;
-      ctx.globalAlpha = layer.strength;
-      for (const f of layer.tongues) {
-        const a = time * f.pace + f.phase;
-        const h = f.height * size * (1 + .13 * Math.sin(a) + .07 * Math.sin(a * 1.7 + 2));
-        const tip = f.lean + .11 * Math.sin(a * .8 + 1) + .05 * Math.sin(a * 1.9);
-        const mid = .07 * Math.sin(a * .8 + 2.4);
-        const w = f.width;
-        ctx.save();
-        ctx.translate(f.x * (.55 + .45 * size), 0);
-        ctx.scale(h, h);
-        ctx.beginPath();
-        ctx.moveTo(-w * .6, 0);
-        ctx.bezierCurveTo(-w * 1.5, -.34, -w * .35 + mid, -.58, tip, -1);
-        ctx.bezierCurveTo(w * .3 + mid, -.66, w * 1.6, -.36, w * .6, 0);
-        ctx.fill();
-        ctx.restore();
-      }
-    }
-    ctx.fillStyle = '#ffc36b';
-    for (const s of share(sparks, amount)) {
-      s.life += s.pace * dt;
-      if (s.life > 1) { s.life = 0; s.x = rand(-70, 70); }
-      ctx.globalAlpha = .8 * Math.sin(s.life * Math.PI);
-      ctx.beginPath();
-      ctx.arc(s.x + Math.sin(s.life * 6 + s.phase) * 8, -20 - s.life * 125, 1.1, 0, 7);
-      ctx.fill();
-    }
-    ctx.restore();
+// ---------- the fire ----------
+
+const FIRE = { x: 570, y: 222.3, w: 860, h: 402 }; // where the flames are, in the picture
+const VERT = 'attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;gl_Position=vec4(p,0.,1.);}';
+const FRAG = `precision highp float;varying vec2 v;uniform float t,k;
+float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+ return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 p){float a=.5,r=0.;for(int i=0;i<4;i++){r+=a*n(p);p=p*2.03+vec2(17.1,9.2);a*=.5;}return r;}
+// eleven separate tongues that sway, stretch and overlap; edges are eroded by rising noise
+void main(){
+ vec2 p=vec2((v.x-.5)*2.,(v.y-.17)/.83);
+ float up=smoothstep(0.,.55,p.y);
+ vec2 w=p;
+ w.x+=(fbm(vec2(p.x*2.6,p.y*2.6-t*1.25))-.47)*.26*up;
+ w.x+=(n(vec2(p.x*9.,p.y*8.-t*3.1))-.5)*.045*up;
+ float heat=0.,core=0.;
+ for(int i=0;i<11;i++){
+  float s=float(i),u=(s-5.)/5.,mid=1.-u*u*.80;
+  float beat=n(vec2(t*(.85+.13*mod(s,4.))+s*7.3,s*3.1));
+  float H=(.30+.62*mid)*(.62+.66*beat)*(.46+.86*k);
+  H*=mod(s,2.)<.5?1.:.74;
+  float cx=u*.55+(n(vec2(t*.45,s*5.7))-.5)*.10;
+  float y=w.y/H; if(y>1.)continue;
+  float lean=(n(vec2(t*.8+s*2.9,w.y*2.2-t*.9))-.5)*.30*y*y-u*.10*y;
+  float wd=(.076+.060*mid)*(.70+.95*sqrt(max(y,0.)))*pow(max(1.-y,0.),.72)*1.55;
+  float d=1.-abs(w.x-cx-lean)/max(wd,.0015);
+  float bite=fbm(vec2(w.x*8.+s*4.,w.y*5.-t*2.3));
+  float f=d-(bite-.36)*1.05*smoothstep(.10,.95,y);
+  heat+=smoothstep(0.,.75,f)*(1.-.42*y);
+  core+=smoothstep(.12,.80,f)*smoothstep(.95,.10,y);
+ }
+ heat=1.-exp(-heat*1.05); core=1.-exp(-core*1.15);
+ float foot=smoothstep(-.02,.10,p.y);
+ vec3 col=mix(vec3(.62,.10,.012),vec3(1.,.40,.055),smoothstep(.10,.80,heat));
+ col=mix(col,vec3(1.,.70,.23),smoothstep(.12,.72,core));
+ col=mix(col,vec3(1.,.90,.62),smoothstep(.62,.98,core)*.8);
+ float a=(smoothstep(.02,.80,heat)*.70+.25*core)*foot*smoothstep(0.,.1,k)*smoothstep(.93,.80,p.y);
+ gl_FragColor=vec4(col*a,a);}`;
+
+function createFlames() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 420; canvas.height = 196;
+  const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false });
+  if (!gl) return null;
+  const program = gl.createProgram();
+  for (const [type, text] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]]) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, text); gl.compileShader(shader); gl.attachShader(program, shader);
+  }
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+  gl.useProgram(program);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const corner = gl.getAttribLocation(program, 'p');
+  gl.enableVertexAttribArray(corner); gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
+  const time = gl.getUniformLocation(program, 't'), strength = gl.getUniformLocation(program, 'k');
+  return {
+    canvas,
+    lost: () => gl.isContextLost(),
+    draw(t, k) { gl.uniform1f(time, t % 3600); gl.uniform1f(strength, k); gl.drawArrays(gl.TRIANGLES, 0, 3); },
+    end() { gl.getExtension('WEBGL_lose_context')?.loseContext(); },
   };
 }
 
-/** `light` is the glow the fire throws on the room around it. */
+async function loadPicture(src) {
+  const img = new Image();
+  img.src = src;
+  await img.decode();
+  return img;
+}
+
+// `light` holds pictures of the firelight on the bricks, which only change in strength.
+async function createFire(light) {
+  const parts = [...light.querySelectorAll('img')];
+  const [front] = await Promise.all([loadPicture('/scenes/fireplace-front.webp'), ...parts.map((img) => { img.src = img.dataset.src; return img.decode(); })]);
+  const [left, right, embers] = parts;
+  const spill = light.querySelector('i');
+  let flames = createFlames();
+  let retry = 0;
+  const layer = new OffscreenCanvas(860, 402);
+  const l = layer.getContext('2d');
+  const sparks = many(9, () => ({ life: rand(0, 1), x: rand(820, 1180), pace: rand(.16, .3), phase: rand(0, 7) }));
+  let time = rand(5, 50);
+  // A slow, layered swell: firelight breathes, it never flashes.
+  const swell = (t, s) => .5 + .5 * (.6 * Math.sin(t * 1.3 + s) + .4 * Math.sin(t * 2.7 + s * 2.3));
+  const strength = (el, value) => { el.style.opacity = clamp(value).toFixed(3); };
+
+  function draw(ctx, dt, amount) {
+    time += dt;
+    const lit = amount ? .12 + .95 * amount ** .7 : .05;
+    strength(left, lit * (.8 + .2 * swell(time, 0)));
+    strength(right, lit * (.8 + .2 * swell(time, 2.6)));
+    strength(embers, .45 + .4 * amount + .15 * swell(time * .5, 5));
+    strength(spill, amount * (.85 + .15 * swell(time, 1.2)));
+    if (!amount) return;
+    // The graphics card can drop the flames, for example after sleep. Light them again.
+    if (flames?.lost() && time > retry) { retry = time + 5; flames = createFlames() ?? flames; }
+    onPicture(ctx, ART.fireplace, () => {
+      if (flames && !flames.lost()) {
+        flames.draw(time, amount);
+        l.globalCompositeOperation = 'copy';
+        l.drawImage(flames.canvas, 0, 0, FIRE.w, FIRE.h);
+        l.globalCompositeOperation = 'destination-out'; // the front log and fire-dogs stand before the flames
+        l.globalAlpha = .93; l.drawImage(front, FIRE.x, FIRE.y, FIRE.w, FIRE.h, 0, 0, FIRE.w, FIRE.h); l.globalAlpha = 1;
+        ctx.globalAlpha = .9;
+        ctx.drawImage(layer, FIRE.x, FIRE.y);
+      }
+      ctx.fillStyle = '#ff9a3c';
+      for (const s of share(sparks, amount)) {
+        s.life += s.pace * dt;
+        if (s.life > 1) { s.life = 0; s.x = rand(820, 1180); }
+        ctx.globalAlpha = .9 * Math.sin(s.life * Math.PI);
+        ctx.beginPath();
+        ctx.arc(s.x + Math.sin(s.life * 6 + s.phase) * 22, 520 - s.life * 230, 2.6, 0, 7);
+        ctx.fill();
+      }
+    });
+  }
+  return { draw, end: () => flames?.end() };
+}
+
+/** `light` holds the light the fire throws on the bricks and the room. */
 export function createView(canvas, light) {
   const ctx = canvas.getContext('2d');
   // Made, with the files it needs, only when it is chosen.
-  const effects = { rain: createCity, snow: createSnow, fireplace: async () => ({ draw: createFire() }) };
+  const effects = { rain: createCity, snow: createSnow, fireplace: () => createFire(light) };
   let effect = null;
   let view = null; // nothing moves until the painting is there
   let amounts = {};
   let moving = false;
   let timer = 0;
   let last = 0;
-  let clock = 0;
 
   const amount = () => amounts[view] ?? 0;
   const runs = () => Boolean(effect) && (amount() > 0 || effect.always);
 
   function draw(dt) {
-    clock += dt;
     ctx.clearRect(0, 0, WIDTH, HEIGHT);
-    if (view === 'fireplace') {
-      // A slow swell, never a flash. The embers glow a little even without flames.
-      light.style.opacity = ((.22 + .78 * amount()) * (.93 + .045 * Math.sin(clock * 1.7) + .025 * Math.sin(clock * 2.9 + 1))).toFixed(3);
-    }
-    if (runs()) effect.draw(ctx, dt, amount());
+    effect?.draw(ctx, dt, amount());
     ctx.globalAlpha = 1;
   }
 
@@ -252,11 +310,12 @@ export function createView(canvas, light) {
     async show(value) {
       if (value === view) return;
       view = value;
+      effect?.end?.();
       effect = null;
       restart();
       try {
         const made = await effects[value]();
-        if (view !== value) return;
+        if (view !== value) { made.end?.(); return; }
         effect = made;
         restart();
       } catch { if (view === value) view = null; } // the painting stays, just without movement

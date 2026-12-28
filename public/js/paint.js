@@ -6,7 +6,7 @@
 // Coordinates are the app's 1600x900 scene; the painting runs past its edges.
 
 // Raise this after changing the painting, so saved rooms are painted again.
-export const PAINT_VERSION = 5;
+export const PAINT_VERSION = 6;
 
 // The choices in the Decorate panel. The first of each is the standard room.
 // Walls and wood are multipliers on the standard colours, so every shade and
@@ -62,9 +62,8 @@ const GLASS = { x: 304, y: 6, w: 672, h: 262 };
 export const ART = {
   rain: { src: '/scenes/city.webp', x: 295.3, y: 6, w: 689.5, h: 262 },
   snow: { src: '/scenes/snow.webp', x: 295.3, y: 6, w: 689.5, h: 262 },
+  fireplace: { src: '/scenes/fireplace-base.webp', x: 275, y: 6, w: 730, h: 345.3 },
 };
-// The fireplace opening: a low arch, part of a circle around (x, archY).
-const HEARTH = { x: 640, half: 210, top: 80, spring: 118, floor: 240, r: 599.3, archY: 679.3 };
 
 // ---------- helpers ----------
 function seeded(seed) {
@@ -159,7 +158,7 @@ export function paint({ scale, lit, decor = STANDARD, photos = [null, null], art
         c = mix(c, washes[1], .85 * Math.exp(-((d / 270) ** 1.5)));
         c = mix(c, washes[2], .72 * Math.exp(-((d / 165) ** 2)));
       } else if (!fireside) c = mix(c, night, .5 * bell(x, 640, 520));
-      if (fireside) c = mix(c, washes[1], .3 * Math.exp(-Math.hypot(x - HEARTH.x, y - 190) / 330));
+      if (fireside) c = mix(c, washes[1], .3 * Math.exp(-Math.hypot(x - 640, y - 190) / 330));
       const low = smooth(230, TABLE, y) * .28;
       return c.map((v) => v * (1 - low) + n);
     });
@@ -173,138 +172,27 @@ export function paint({ scale, lit, decor = STANDARD, photos = [null, null], art
 
   // ---------- window ----------
   // ---------- fireplace ----------
-  // Light from the fire on something at (x, y): 1 beside the flames, fading out.
-  const fireOn = (x, y) => Math.exp(-Math.hypot((x - HEARTH.x) * .8, y - 205) / 170);
-  const archTop = (x) => HEARTH.archY - Math.sqrt(Math.max(0, HEARTH.r ** 2 - (x - HEARTH.x) ** 2));
+  // Your brick fireplace, unlit: view.js adds the flames and their light.
   function fireplace() {
-    const { x: cx, half, floor, r: radius, archY, spring } = HEARTH;
-    const left = 296, right = 984;
-    soft(14, () => { g.fillStyle = 'rgba(8,2,10,.6)'; g.fillRect(left - 14, AREA.y, right - left + 28, TABLE - AREA.y); });
-
-    // One brick: its own tone, a rough face, a lit upper edge and dark mortar.
-    const brick = (u, v, bw, bh, x, y) => {
-      const row = Math.floor(v / bh), shifted = u + (row % 2 ? bw / 2 : 0), col = Math.floor(shifted / bw);
-      const px = shifted - col * bw, py = v - row * bh;
-      const edge = Math.min(px, bw - px, py, bh - py) + (noise(x * .5, y * .5) - .5) * 1.1;
-      const own = 1.25 * noise(col * 7.31 + 40, row * 5.77 + 90), hue = noise(col * 3.7 + 11, row * 9.1 + 7);
-      const face = (.72 + .5 * own) * (.86 + .28 * fbm(x * .16, y * .2)) * (py < 2.4 ? 1.16 : 1) * (py > bh - 2.6 ? .8 : 1);
-      const c = mix([118, 60, 50], [104, 76, 68], hue).map((q) => q * face);
-      return mix([50, 34, 34], c, smooth(.5, 1.7, edge));
-    };
-    const lightUp = (c, x, y) => {
-      const f = fireOn(x, y), d = Math.hypot((x - LAMP.x) * .8, y - LAMP.y), l = lit ? Math.exp(-d / 560) : 0;
-      return [c[0] * (pick(.38, .24) + .8 * l + .85 * f), c[1] * (pick(.35, .22) + .66 * l + .55 * f), c[2] * (pick(.44, .36) + .42 * l + .22 * f)];
-    };
-    // the chimney breast, with a ring of upright bricks over the arch
-    pixels(left, AREA.y, right - left, TABLE - AREA.y, (x, y) => {
-      const fromArch = Math.hypot(x - cx, y - archY) - radius;
-      const ring = fromArch > 0 && fromArch < 25 && Math.abs(x - cx) < half + 9 && y < spring + 8;
-      let c;
-      if (ring) {
-        const along = Math.atan2(x - cx, archY - y) * radius + 600;
-        c = brick(along, fromArch + .01, 15, 25, x, y).map((q) => q * 1.12);
-        if (along % 15 < 1.1) c = [44, 30, 30];
-      } else c = brick(x + 900, y + 900, 43, 17, x, y);
-      const side = 1 - .3 * smooth(left + 26, left, x);
-      const under = 1 - .5 * smooth(92, 62, y) * smooth(56, 62, y);
-      return lightUp(c, x, y).map((v) => v * side * under);
-    });
-
-    // inside the opening: sooty brick, closest to the flames the brightest
-    const opening = new Path2D(`M${cx - half} ${floor}V${spring}A${radius} ${radius} 0 0 1 ${cx + half} ${spring}V${floor}z`);
-    inside(opening, () => {
-      pixels(cx - half, 78, half * 2, floor - 78, (x, y) => {
-        const from = Math.abs(x - cx), wallAt = 172 + smooth(90, floor, y) * 4;
-        const base = 214;
-        let c, shade = 1;
-        if (y > base + Math.max(0, from - wallAt) * .7) { c = mix([84, 60, 52], [58, 42, 40], fbm(x * .08, y * .3)); shade = .75; } // floor
-        else if (from > wallAt) { c = brick((from - wallAt) * 1.8 + 300, y + 900 + (from - wallAt) * .1, 40, 15, x, y); shade = .5; } // sides
-        else c = brick(x + 922, y + 900, 40, 15, x, y);
-        const f = Math.exp(-Math.hypot((x - cx) * .75, (y - 200) * 1.05) / 74);
-        const soot = 1 - .72 * smooth(150, 84, y);
-        const l = shade * soot;
-        return [c[0] * l * (.2 + 1.75 * f) + 34 * f, c[1] * l * (.13 + 1.02 * f) + 9 * f, c[2] * l * (.14 + .42 * f)];
-      });
-      g.fillStyle = linear(0, 80, 0, 126, [[0, 'rgba(6,2,4,.8)'], [1, 'rgba(6,2,4,0)']]); g.fillRect(cx - half, 78, half * 2, 50);
-      for (const s of [-1, 1]) { g.fillStyle = linear(cx + s * half, 0, cx + s * (half - 26), 0, [[0, 'rgba(6,2,4,.7)'], [1, 'rgba(6,2,4,0)']]); g.fillRect(s < 0 ? cx - half : cx + half - 26, 78, 26, 170); }
-      logs();
-    });
-    line(`M${cx - half} ${floor}V${spring}A${radius} ${radius} 0 0 1 ${cx + half} ${spring}V${floor}`, 'rgba(12,4,6,.75)', 2.4);
-
-    // stone hearth in front
-    soft(5, () => { g.fillStyle = 'rgba(6,2,4,.65)'; g.fillRect(cx - half - 46, floor + 14, half * 2 + 92, 13); });
-    pixels(cx - half - 50, floor - 3, half * 2 + 100, 21, (x, y) => {
-      const n = .78 + .4 * fbm(x * .07, y * .22), top = y < floor + 6;
-      return lightUp([132, 108, 100], x, top ? y - 25 : y + 40).map((v) => v * n * (top ? 1.18 : .62));
-    });
-
-    // the mantel: a thick beam on two brackets
-    for (const x of [left + 40, right - 62]) { woodBar(x, 60, 22, 34, 1.05); g.fillStyle = 'rgba(8,2,6,.4)'; g.fillRect(x, 60, 22, 9); }
-    soft(6, () => { g.fillStyle = 'rgba(8,2,6,.75)'; g.fillRect(left - 16, 60, right - left + 30, 12); });
-    woodBar(left - 24, 40, right - left + 48, 5, 1.95); woodBar(left - 20, 45, right - left + 40, 16, 1.3);
-    g.save(); g.globalCompositeOperation = 'lighter';
-    g.fillStyle = radial(cx, 64, 260, [[0, 'rgba(255,120,44,.3)'], [1, 'rgba(255,110,40,0)']]); g.fillRect(left - 20, 53, right - left + 40, 8);
+    const { x, y, w, h } = ART.fireplace, k = w / art.width;
+    soft(14, () => { g.fillStyle = 'rgba(8,2,10,.6)'; g.fillRect(x - 12, AREA.y, w + 24, TABLE - AREA.y); });
+    g.save();
+    g.beginPath(); g.rect(x, AREA.y, w, TABLE - AREA.y); g.clip();
+    g.imageSmoothingQuality = 'high';
+    // Tall windows see above the picture, so its own brick carries on up there.
+    const from = { x: 0, y: 249, w: 384, h: 353 }; // whole bricks, left of the opening
+    for (let row = 1; y - (row - 1) * from.h * k > AREA.y; row++) {
+      for (let i = 0; i * from.w * k < w; i++) g.drawImage(art, from.x, from.y, from.w, from.h, x + i * from.w * k, y - row * from.h * k, from.w * k + .5, from.h * k + .5);
+    }
+    g.drawImage(art, x, y, w, h);
+    if (lit) { // lamplight from the right
+      g.globalCompositeOperation = 'lighter';
+      g.fillStyle = linear(x, 0, x + w, 0, [[0, 'rgba(120,58,30,.05)'], [1, 'rgba(150,76,38,.26)']]);
+      g.fillRect(x, AREA.y, w, TABLE - AREA.y);
+    } else { g.globalCompositeOperation = 'multiply'; g.fillStyle = '#bfc0dc'; g.fillRect(x, AREA.y, w, TABLE - AREA.y); }
     g.restore();
-    mantelThings();
-  }
-
-  function logs() {
-    const { x: cx } = HEARTH;
-    // ash and embers
-    soft(5, () => ellipse(cx, 224, 128, 10, 'rgba(255,92,26,.75)'));
-    const r = seeded(71);
-    for (let i = 0; i < 190; i++) {
-      const a = r() * 7, q = Math.sqrt(r()), hot = r();
-      ellipse(cx + Math.cos(a) * 132 * q, 225 + Math.sin(a) * 9 * q, 2 + r() * 4, 1.2 + r() * 2, hot > .55 ? 'rgba(255,140,46,.85)' : hot > .25 ? 'rgba(196,58,20,.85)' : 'rgba(54,34,34,.9)');
-    }
-    const log = (x0, y0, x1, y1, thick, seed) => {
-      const long = Math.hypot(x1 - x0, y1 - y0);
-      g.save(); g.translate(x0, y0); g.rotate(Math.atan2(y1 - y0, x1 - x0));
-      soft(3, () => { g.fillStyle = 'rgba(10,2,2,.6)'; g.fillRect(0, thick * .3, long, thick * .4); });
-      const body = new Path2D(); body.roundRect(0, -thick / 2, long, thick, [thick * .3, thick * .5, thick * .5, thick * .3]);
-      shape(body, linear(0, -thick / 2, 0, thick / 2, [[0, '#a4592c'], [.28, '#6a3520'], [.7, '#341a16'], [1, '#7c2c14']]));
-      inside(body, () => {
-        const q = seeded(seed);
-        for (let i = 0; i < 46; i++) { const lx = q() * long, ly = (q() - .5) * thick, len = 8 + q() * 26; line(`M${lx} ${ly}q${len / 2} ${(q() - .5) * 3} ${len} 0`, q() > .45 ? 'rgba(18,8,8,.65)' : 'rgba(206,120,62,.4)', .7 + q()); }
-        // glowing cracks
-        for (let i = 0; i < 9; i++) { const lx = long * (.2 + q() * .65), ly = thick * (.02 + q() * .4), len = 6 + q() * 16; soft(1.4, () => line(`M${lx} ${ly}l${len} ${(q() - .5) * 4}`, 'rgba(255,96,24,.9)', 2.4)); line(`M${lx} ${ly}l${len} 0`, 'rgba(255,190,90,.85)', .8); }
-      });
-      // the sawn end
-      ellipse(1, 0, thick * .24, thick / 2, '#8a4f2e'); ellipse(1, 0, thick * .17, thick * .37, '#c58350'); ellipse(1, 0, thick * .1, thick * .22, '#99592f');
-      g.restore();
-    };
-    log(cx - 72, 184, cx + 78, 194, 22, 53);
-    log(cx - 122, 219, cx + 30, 211, 28, 29);
-    log(cx - 8, 212, cx + 126, 221, 27, 37);
-    // iron fire-dogs
-    for (const s of [-1, 1]) {
-      const x = cx + s * 138;
-      line(`M${x} 190V229M${x - 8} 233Q${x} 222 ${x + 8} 233`, '#120c10', 5); line(`M${x - s * 1.5} 191V226`, 'rgba(255,140,64,.6)', 1.2);
-      ellipse(x, 187, 5, 5, '#1a1116'); ellipse(x - s * 1.6, 186, 1.7, 1.9, 'rgba(255,176,100,.85)');
-    }
-  }
-
-  function mantelThings() {
-    const tone = (c, x) => tinted(c, lit ? [.62 + .4 * smooth(200, 1000, x), .54 + .3 * smooth(200, 1000, x), .56] : [.4, .4, .56]);
-    // candles, not lit: the fire is enough
-    for (const [x, w, h] of [[352, 15, 27], [372, 17, 19], [392, 13, 12]]) {
-      const c = tone([232, 208, 176], x);
-      soft(2.5, () => ellipse(x - 2, 40, w * .8, 2.5, 'rgba(6,2,4,.7)'));
-      g.fillStyle = linear(x - w / 2, 0, x + w / 2, 0, [[0, css(c.map((v) => v * .55))], [.65, css(c)], [1, css(c.map((v) => v * .8))]]); g.fillRect(x - w / 2, 40 - h, w, h);
-      ellipse(x, 40 - h, w / 2, 2, css(c.map((v) => v * 1.12))); line(`M${x} ${40 - h}v-4`, '#2a1a18', 1.2);
-    }
-    // books lying flat
-    [[[126, 52, 48], 62, 9], [[58, 88, 98], 54, 8], [[176, 126, 70], 46, 7]].reduce((y, [c, w, h], i) => {
-      const q = tone(c, 850), x = 818 + i * 4;
-      g.fillStyle = linear(0, y - h, 0, y, [[0, css(q.map((v) => v * 1.2))], [1, css(q.map((v) => v * .55))]]); g.beginPath(); g.roundRect(x, y - h, w, h, 1.5); g.fill();
-      g.fillStyle = css(tone([236, 196, 128], 850), .6); g.fillRect(x + 7, y - h + 2, 1.3, h - 4); g.fillRect(x + w - 9, y - h + 2, 1.3, h - 4);
-      return y - h;
-    }, 40);
-    // a small pot of trailing ivy
-    const p = tone([168, 92, 66], 920);
-    soft(2.5, () => ellipse(918, 40, 15, 3, 'rgba(6,2,4,.7)'));
-    shape('M906 18H934L930 40H910z', linear(906, 0, 934, 0, [[0, css(p.map((v) => v * .55))], [.7, css(p)], [1, css(p.map((v) => v * .7))]]));
-    for (const [x, y, s, a, t] of [[908, 8, 17, .9, .4], [932, 6, 18, -.8, .6], [920, 0, 18, .1, .7], [914, 14, 15, .5, .5], [927, 14, 16, -.4, .75], [938, 20, 16, -.5, .6], [943, 34, 15, -.1, .5], [941, 48, 14, .15, .65], [944, 61, 12, -.1, .55]]) leaf(x, y, s, a, t, 2);
+    // the sides turn away into shadow
+    for (const [a, b] of [[x, x + 22], [x + w, x + w - 22]]) { g.fillStyle = linear(a, 0, b, 0, [[0, 'rgba(8,3,8,.55)'], [1, 'rgba(8,3,8,0)']]); g.fillRect(Math.min(a, b), AREA.y, 22, TABLE - AREA.y); }
   }
 
   // Your picture behind the glass, a little darker and bluer once the lamp is off.

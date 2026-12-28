@@ -23,17 +23,19 @@ body.still { cursor: none; }
 #lamp-on { opacity: var(--glow); }
 
 /* Rain and snow fall only on the three panes of glass, never on the frame or
-   curtains. The fire stays inside its brick opening. */
+   curtains. The flames keep to their opening by themselves. */
 #view {
   position: absolute; left: 304px; top: 6px; width: 672px; height: 262px;
   clip-path: path("M27 0H217V262H3L16 170zM231 0H441V262H231zM455 0H652L662 170L670 262H455z");
 }
-[data-view=fireplace] #view { filter: blur(1.1px); clip-path: path("M126 234V112A599.3 599.3 0 0 1 546 112V234z"); }
-#firelight {
-  position: absolute; left: 140px; top: -150px; width: 1000px; height: 740px; display: none; pointer-events: none;
-  background: radial-gradient(closest-side, rgba(255,140,56,.34), rgba(255,112,40,.17) 38%, rgba(255,96,32,.05) 72%, transparent);
-}
+[data-view=fireplace] #view { clip-path: none; }
+/* Pictures of the firelight, added to the painted bricks like real light. They
+   sit where paint.js puts the fireplace (ART) and stop at the table. */
+#firelight { display: none; pointer-events: none; }
 [data-view=fireplace] #firelight { display: block; }
+#firelight > * { position: absolute; opacity: 0; mix-blend-mode: plus-lighter; will-change: opacity; }
+#firelight img { left: 275px; top: 6px; width: 730px; height: 345.3px; clip-path: inset(0 0 6.3px 0); }
+#firelight i { left: 140px; top: -150px; width: 1000px; height: 740px; background: radial-gradient(closest-side, rgba(255,140,56,.13), rgba(255,112,40,.08) 38%, rgba(255,96,32,.03) 72%, transparent); }
 
 /* The record and tonearm. The player's body is part of the painting. Everything
    inside .plane is drawn flat, then tipped back. */
