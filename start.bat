@@ -1,5 +1,5 @@
 @echo off
-title Vinyl Room - TV trial
+title Vinyl Room
 cd /d "%~dp0"
 
 set "NODE=node"
@@ -20,16 +20,7 @@ exit /b 1
 rem First run: make the settings file your Client ID goes in.
 if not exist config.json copy config.example.json config.json >nul
 
-rem If this version is already running, just open it. The normal one must be closed first.
-curl -s -I --max-time 2 http://127.0.0.1:8000/ | findstr /i /c:"X-Vinyl-Room: 1" >nul
-if not errorlevel 1 (
-  echo.
-  echo   Your normal Vinyl Room is still running.
-  echo   Close its black window, then double-click this start.bat again.
-  echo.
-  pause
-  exit /b 1
-)
+rem If Vinyl Room is already running, just open it.
 curl -s -I --max-time 2 http://127.0.0.1:8000/ | findstr /i "X-Vinyl-Room" >nul
 if not errorlevel 1 (
   start "" http://127.0.0.1:8000

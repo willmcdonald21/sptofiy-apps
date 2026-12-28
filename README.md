@@ -44,8 +44,10 @@ This is free, and tells Spotify that Vinyl Room is yours.
 
 ### 5. Connect
 Move the mouse, click **Connect Spotify**, and agree. Vinyl Room asks to see what
-is playing and to control playback. It can't see or change your playlists,
-liked songs or account details.
+is playing, control playback and play music in the browser. Spotify's page also
+lists your email and account details, because its player requires them; Vinyl
+Room never requests, shows or saves them. It can't see or change your playlists
+or liked songs.
 
 Connected before the playback buttons existed? Click **Allow playback controls**
 once.
@@ -71,24 +73,22 @@ control whichever device is playing Spotify.
 Spotify doesn't let other apps remove or reorder songs, so do that in the
 Spotify app.
 
-## TV trial: play sound here
+## Play the sound here, or on a TV
 
-This version can play the music itself, so casting its tab to a TV sends the
+Vinyl Room can play the music itself, so casting its tab to a TV sends the
 picture and the sound together.
 
-1. Close the normal Vinyl Room window, then start this folder's `start.bat`.
-2. In Google Chrome, move the mouse, click **Allow sound here** and agree. You only do this
+1. In Google Chrome, move the mouse, click **Allow sound here** and agree. You only do this
    once. If the button already says **Play sound here**, skip this step.
-3. Click **Play sound here**. Your music moves to a device called **Vinyl Room**.
-4. In Chrome's menu, choose **Cast, save, and share**, then **Cast**, and pick the TV.
+2. Click **Play sound here**. Your music moves to a device called **Vinyl Room**.
+3. In Chrome's menu, choose **Cast, save, and share**, then **Cast**, and pick the TV.
 
 Choose songs in any Spotify app, but keep **Vinyl Room** as the device, not the
 TV. Click the button again after refreshing the page. Vinyl Room never asks
 Spotify for your email or account details, though Spotify's player requires the
 permission.
 
-**To stop using it:** close this window and start the normal Vinyl Room again.
-To take back the permission, remove Vinyl Room under **Manage apps** in your
+**To stop using it:** click **Stop sound here**. To take back the permission, remove Vinyl Room under **Manage apps** in your
 Spotify account, then connect again.
 
 ## Decorate the room

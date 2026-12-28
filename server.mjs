@@ -48,7 +48,7 @@ function spotifyRequest(method, path, query) {
 }
 
 const HEADERS = {
-  'X-Vinyl-Room': 'tv-trial', // start.bat uses this to tell the two versions apart
+  'X-Vinyl-Room': '1',
   'Cache-Control': 'no-cache',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
@@ -143,7 +143,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exitCode = 1;
   });
   server.listen(PORT, HOST, () => {
-    console.log(`\n  Vinyl Room (TV trial) is running at http://${HOST}:${PORT}`);
+    console.log(`\n  Vinyl Room is running at http://${HOST}:${PORT}`);
     console.log('  Keep this window open. Close it to stop Vinyl Room.\n');
   });
 }
