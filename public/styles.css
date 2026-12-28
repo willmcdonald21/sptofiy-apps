@@ -23,11 +23,17 @@ body.quiet { cursor: none; }
 #lamp-on { opacity: var(--glow); }
 
 /* Rain and snow fall only on the three panes of glass, never on the frame or
-   curtains. */
+   curtains. The fire stays inside its brick opening. */
 #view {
   position: absolute; left: 304px; top: 6px; width: 672px; height: 262px;
   clip-path: path("M27 0H217V262H3L16 170zM231 0H441V262H231zM455 0H652L662 170L670 262H455z");
 }
+[data-view=fireplace] #view { filter: blur(1.1px); clip-path: path("M126 234V112A599.3 599.3 0 0 1 546 112V234z"); }
+#firelight {
+  position: absolute; left: 140px; top: -150px; width: 1000px; height: 740px; display: none; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(255,140,56,.34), rgba(255,112,40,.17) 38%, rgba(255,96,32,.05) 72%, transparent);
+}
+[data-view=fireplace] #firelight { display: block; }
 
 /* The record and tonearm. The player's body is part of the painting. Everything
    inside .plane is drawn flat, then tipped back. */
@@ -174,7 +180,7 @@ button:disabled { opacity: .5; cursor: default; }
 button[aria-pressed="true"] { background: #e2a566; color: #2a1712; }
 button:focus-visible, input:focus-visible { outline: 3px solid #ffd9a0; outline-offset: 2px; }
 .row label[data-for] { display: none; }
-[data-view=rain] [data-for=rain], [data-view=snow] [data-for=snow] { display: flex !important; }
+[data-view=rain] [data-for=rain], [data-view=snow] [data-for=snow], [data-view=fireplace] [data-for=fireplace] { display: flex !important; }
 .row label { display: flex; gap: 9px; align-items: center; background: none; padding: 8px 6px; }
 input[type=range] { width: 100px; accent-color: #e2a566; }
 

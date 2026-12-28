@@ -148,6 +148,7 @@ export async function createDecor({ say, problem, onView, doc = document }) {
       button.dataset.choice = `${part}-${key}`;
       updates.push(() => {
         button.ariaPressed = String(decor[part] === key);
+        button.disabled = part === 'curtains' && decor.view === 'fireplace'; // no window, no curtains
       });
       line.append(button);
     }

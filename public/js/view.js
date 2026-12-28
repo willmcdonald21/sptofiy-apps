@@ -1,4 +1,4 @@
-// What moves outside the window: rain or snow.
+// What moves on the back wall: rain or snow outside the window, or the fire.
 // One small canvas over the painting, drawn about 30 times a second.
 
 const WIDTH = 672;
@@ -63,19 +63,85 @@ function createSnow() {
   };
 }
 
-export function createView(canvas) {
+// The hearth in paint.js puts the logs here, measured on this canvas.
+const FIRE = { x: 336, y: 206 };
+function createFire() {
+  // Layers from the back: [tongues, spread, height, half width, colour, strength]
+  const layers = [
+    [9, 112, 122, .24, '222,74,24', .62],
+    [8, 92, 98, .22, '255,128,34', .72],
+    [6, 68, 70, .22, '255,186,70', .8],
+    [4, 42, 40, .24, '255,236,172', .85],
+  ].map(([count, spread, height, width, color, strength]) => ({ color, strength, stops: null,
+    tongues: many(count, (_, i) => {
+      const at = count > 1 ? (i / (count - 1)) * 2 - 1 : 0;
+      return { x: at * spread + rand(-6, 6), height: height * (1 - .5 * at * at) * rand(.82, 1.12), width: width * rand(.85, 1.2),
+        pace: rand(1.5, 2.6), phase: rand(0, 7), lean: -at * .13 };
+    }) }));
+  const sparks = many(9, () => ({ life: rand(0, 1), x: rand(-70, 70), pace: rand(.16, .3), phase: rand(0, 7) }));
+  let time = 0;
+  return (ctx, dt, amount) => {
+    time += dt;
+    const size = .42 + .68 * amount;
+    ctx.save();
+    ctx.translate(FIRE.x, FIRE.y);
+    for (const layer of layers) {
+      if (!layer.stops) {
+        layer.stops = ctx.createLinearGradient(0, 0, 0, -1);
+        for (const [t, a] of [[0, 0], [.1, .3], [.34, .95], [.6, 1], [1, .2]]) layer.stops.addColorStop(t, `rgba(${layer.color},${a})`);
+      }
+      ctx.fillStyle = layer.stops;
+      ctx.globalAlpha = layer.strength;
+      for (const f of layer.tongues) {
+        const a = time * f.pace + f.phase;
+        const h = f.height * size * (1 + .13 * Math.sin(a) + .07 * Math.sin(a * 1.7 + 2));
+        const tip = f.lean + .11 * Math.sin(a * .8 + 1) + .05 * Math.sin(a * 1.9);
+        const mid = .07 * Math.sin(a * .8 + 2.4);
+        const w = f.width;
+        ctx.save();
+        ctx.translate(f.x * (.55 + .45 * size), 0);
+        ctx.scale(h, h);
+        ctx.beginPath();
+        ctx.moveTo(-w * .6, 0);
+        ctx.bezierCurveTo(-w * 1.5, -.34, -w * .35 + mid, -.58, tip, -1);
+        ctx.bezierCurveTo(w * .3 + mid, -.66, w * 1.6, -.36, w * .6, 0);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+    ctx.fillStyle = '#ffc36b';
+    for (const s of share(sparks, amount)) {
+      s.life += s.pace * dt;
+      if (s.life > 1) { s.life = 0; s.x = rand(-70, 70); }
+      ctx.globalAlpha = .8 * Math.sin(s.life * Math.PI);
+      ctx.beginPath();
+      ctx.arc(s.x + Math.sin(s.life * 6 + s.phase) * 8, -20 - s.life * 125, 1.1, 0, 7);
+      ctx.fill();
+    }
+    ctx.restore();
+  };
+}
+
+/** `light` is the glow the fire throws on the room around it. */
+export function createView(canvas, light) {
   const ctx = canvas.getContext('2d');
-  const effects = { rain: createRain(), snow: createSnow() };
+  const effects = { rain: createRain(), snow: createSnow(), fireplace: createFire() };
   let view = null; // nothing moves until the painting is there
   let amounts = {};
   let moving = false;
   let timer = 0;
   let last = 0;
+  let clock = 0;
 
   const amount = () => amounts[view] ?? 0;
 
   function draw(dt) {
+    clock += dt;
     ctx.clearRect(0, 0, WIDTH, HEIGHT);
+    if (view === 'fireplace') {
+      // A slow swell, never a flash. The embers glow a little even without flames.
+      light.style.opacity = ((.22 + .78 * amount()) * (.93 + .045 * Math.sin(clock * 1.7) + .025 * Math.sin(clock * 2.9 + 1))).toFixed(3);
+    }
     if (amount() > 0) effects[view](ctx, dt, amount());
     ctx.globalAlpha = 1;
   }

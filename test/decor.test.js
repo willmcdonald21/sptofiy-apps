@@ -30,8 +30,8 @@ test('the right wall can hold both, pictures or the bookshelf, and starts with b
   }
 });
 
-test('the back wall can be rain or snow, and starts with rain', () => {
-  assert.deepEqual(Object.keys(BACK_WALL), ['rain', 'snow']);
+test('the back wall can be rain, snow or a fireplace, and starts with rain', () => {
+  assert.deepEqual(Object.keys(BACK_WALL), ['rain', 'snow', 'fireplace']);
   assert.equal(cleanDecor({ wall: 'forest', view: 'lava' }).view, 'rain'); // also rooms saved before this existed
   for (const key of Object.keys(BACK_WALL)) {
     assert.equal(cleanDecor({ view: key }).view, key);

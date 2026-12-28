@@ -13,7 +13,7 @@ export function createScene(doc = document) {
   const stage = $('stage');
   $('arm').innerHTML = armArt();
 
-  const view = createView($('view'));
+  const view = createView($('view'), $('firelight'));
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const spin = $('record').animate(
     [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }],
@@ -138,9 +138,9 @@ export function createScene(doc = document) {
       body.classList.toggle('side-by-side', s.sideBySide);
       body.classList.toggle('no-song', !s.showSong);
       doc.documentElement.style.setProperty('--lamp', s.lamp / 100);
-      view.setAmounts({ rain: s.rain / 100, snow: s.snow / 100 });
+      view.setAmounts({ rain: s.rain / 100, snow: s.snow / 100, fireplace: s.fire / 100 });
     },
-    /** 'rain' or 'snow', matching the painting now shown. */
+    /** 'rain', 'snow' or 'fireplace', matching the painting now shown. */
     setView(value) { body.dataset.view = value; view.show(value); },
   };
 }
