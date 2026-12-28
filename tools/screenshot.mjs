@@ -1,10 +1,11 @@
 // Developer check, in a real browser. At the same time it:
 //  - presses every demo button once and confirms the label matches the top cover
+//  - logs in to a pretend Spotify and plays three albums
 //  - saves screenshots of a ready-made pile at each screen size
 // Usage: node tools/screenshot.mjs 1920x1080 2560x1440
 
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +15,7 @@ const browserPath = [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
 ].find(existsSync);
+const covers640 = fileURLToPath(new URL('../public/covers/', import.meta.url));
 const out = fileURLToPath(new URL('../screenshots/', import.meta.url));
 mkdirSync(out, { recursive: true });
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
@@ -24,6 +26,9 @@ const server = makeServer();
 await new Promise((ok) => { server.listen(0, '127.0.0.1', ok); });
 const url = `http://127.0.0.1:${server.address().port}/?demo=1`;
 const problems = [];
+
+// The pretend internet outage makes the browser log this one on purpose.
+const expected = (entry) => entry.url?.endsWith('/api/player') && entry.text.includes('502');
 
 async function run(size, scenario) {
   const [width, height] = size.split('x').map(Number);
@@ -41,12 +46,14 @@ async function run(size, scenario) {
     const ws = new WebSocket(targets.find((t) => t.type === 'page').webSocketDebuggerUrl);
     await new Promise((ok) => { ws.onopen = ok; });
     let next = 0;
+    let onRequest = null;
     const waiting = new Map();
     ws.onmessage = ({ data }) => {
       const m = JSON.parse(data);
       if (m.id) { waiting.get(m.id)(m); waiting.delete(m.id); }
+      if (m.method === 'Fetch.requestPaused') onRequest?.(m.params);
       if (m.method === 'Runtime.exceptionThrown') problems.push(`${size}: ${m.params.exceptionDetails.exception?.description}`);
-      if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') problems.push(`${size}: ${m.params.entry.text}`);
+      if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error' && !expected(m.params.entry)) problems.push(`${size}: ${m.params.entry.text}`);
     };
     const send = (method, params = {}) => new Promise((ok) => {
       waiting.set(++next, ok);
@@ -87,7 +94,7 @@ async function run(size, scenario) {
     await send('Runtime.enable'); await send('Log.enable'); await send('Page.enable');
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     const move = (x) => send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y: height / 2 });
-    await scenario({ send, js, click, shot, quiet, check, until, seed, move, size });
+    await scenario({ send, js, click, shot, quiet, check, until, seed, move, size, intercept: (fn) => { onRequest = fn; } });
     ws.close();
   } finally {
     browser.kill();
@@ -104,7 +111,7 @@ const seededPile = (count) => Array.from({ length: count }, (_, i) => ({
 }));
 const covers = (n) => `document.querySelectorAll('.cover').length === ${n}`;
 
-async function buttons({ send, js, click, check, until, move, size }) {
+async function buttons({ send, click, check, until }) {
   await send('Page.navigate', { url });
   await until(covers(1)); await check('first album', 1);
   await click('#demo-song');
@@ -112,6 +119,11 @@ async function buttons({ send, js, click, check, until, move, size }) {
   await click('#demo-album'); await sleep(2500); await check('new album, still waiting', 1);
   await until(covers(2)); await check('new album', 2);
   for (let i = 3; i <= 6; i++) { await click('#demo-album'); await until(covers(i)); await check(`album ${i}`, i); }
+}
+
+async function moreButtons({ send, js, click, check, until, seed, move, size }) {
+  await send('Page.navigate', { url }); await sleep(800);
+  await js(seed(6)); await send('Page.reload'); await sleep(1500);
   const before = await check('before return', 6);
   await click('#demo-return');
   await until(`document.querySelector('#pile').lastElementChild.dataset.album !== '${before.top}'`);
@@ -143,7 +155,69 @@ async function looks({ send, js, click, shot, quiet, check, seed, move }) {
   await move(400); await sleep(800); await check('side by side', 12); await shot('5-side-by-side');
 }
 
-const results = await Promise.allSettled([run('1920x1080', buttons), ...sizes.map((s) => run(s, looks))]);
+// Everything addressed to Spotify is answered here; nothing leaves this computer.
+async function pretendSpotify({ send, js, click, shot, quiet, check, until, size, intercept }) {
+  let playing = null;
+  const song = (n, title) => {
+    const id = names[n];
+    return { is_playing: true, currently_playing_type: 'track', progress_ms: 0, item: {
+      type: 'track', name: title, duration_ms: 200000, artists: [{ name: 'Test Artist' }],
+      external_urls: { spotify: `https://open.spotify.com/track/${id}` },
+      album: { id: `test-${id}`, name: id, artists: [{ name: 'Test Artist' }],
+        images: [{ url: `https://i.scdn.co/image/${id}`, width: 640 }],
+        external_urls: { spotify: `https://open.spotify.com/album/${id}` } } } };
+  };
+  const own = makeServer({
+    clientId: async () => 'pretendclientid12345',
+    spotify: async () => (playing instanceof Error ? Promise.reject(playing)
+      : playing ? new Response(JSON.stringify(playing)) : new Response(null, { status: 204 })),
+  });
+  await new Promise((ok) => { own.listen(0, '127.0.0.1', ok); });
+  const home = `http://127.0.0.1:${own.address().port}/`;
+  const base64 = (text) => Buffer.from(text).toString('base64');
+  intercept(({ requestId, request }) => {
+    const to = new URL(request.url);
+    const answer = (responseCode, headers, body = '') => send('Fetch.fulfillRequest', { requestId, responseCode,
+      responseHeaders: Object.entries(headers).map(([name, value]) => ({ name, value })), body: base64(body) });
+    if (to.pathname === '/authorize') {
+      answer(302, { Location: `${to.searchParams.get('redirect_uri')}?code=abc&state=${to.searchParams.get('state')}` });
+    } else if (to.pathname === '/api/token') {
+      answer(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
+        '{"access_token":"pretend","refresh_token":"pretend2","expires_in":3600}');
+    } else {
+      answer(200, { 'Content-Type': 'image/svg+xml' }, readFileSync(join(covers640, `${to.pathname.split('/').pop()}.svg`), 'utf8'));
+    }
+  });
+  await send('Fetch.enable', { patterns: [{ urlPattern: 'https://*' }] });
+  const message = `document.querySelector('#message').textContent`;
+  try {
+    playing = song(0, 'First song');
+    await send('Page.navigate', { url: home });
+    await until(`${message}.startsWith('Welcome')`);
+    await click('#connect');
+    await until(covers(1)); await check('Spotify: first album', 1);
+    if (await js('location.pathname + location.search') !== '/') problems.push('login code left in the address');
+    playing = song(1, 'Second song');
+    await until(covers(2)); await check('Spotify: second album', 2);
+    playing = song(2, 'A Rather Long Song Title That Keeps Going On and On Forever');
+    await until(covers(3)); await check('Spotify: third album', 3);
+    const shown = await js(`(() => { const t = document.querySelector('#pile').lastElementChild, l = document.querySelector('#spotify-logo');
+      return { href: t.href, loaded: t.firstChild.naturalWidth > 0 && document.querySelector('#label-art').naturalWidth > 0,
+        logo: l.getBoundingClientRect().width, song: document.querySelector('#song').href }; })()`);
+    if (!shown.href.endsWith('/album/greenhouse') || !shown.song.endsWith('/track/greenhouse')) problems.push(`wrong links: ${JSON.stringify(shown)}`);
+    if (!shown.loaded || shown.logo < 70) problems.push(`artwork or logo: ${JSON.stringify(shown)}`);
+    await sleep(4000); await quiet(); await sleep(700); await shot('6-spotify');
+    playing = new Error('offline');
+    await until(`${message}.startsWith("Can't reach")`); await check('Spotify: internet lost', 3); await sleep(600); await shot('7-offline');
+    await click('#connect'); await sleep(300);
+    if (await js(`localStorage.getItem('vinylroom.tokens')`) !== null) problems.push('login kept after disconnecting');
+  } finally {
+    own.closeAllConnections();
+    own.close();
+  }
+}
+
+const results = await Promise.allSettled([run('1920x1080', buttons), run('1920x1080', moreButtons), run('2560x1440', pretendSpotify), ...sizes.map((s) => run(s, looks))]);
 for (const r of results) if (r.status === 'rejected') problems.push(String(r.reason));
 server.close();
 console.log(problems.length ? `\nPROBLEMS\n${problems.join('\n')}` : '\nAll checks passed');
