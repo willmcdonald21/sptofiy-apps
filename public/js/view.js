@@ -24,10 +24,38 @@ function onPicture(ctx, { x, y, w }, draw) {
   ctx.restore();
 }
 
+function createRain() {
+  const drops = many(150, () => ({ x: rand(0, WIDTH + 60), y: rand(0, HEIGHT), len: rand(9, 26), speed: rand(120, 250), alpha: rand(.28, .66) }));
+  const beads = many(46, () => ({ x: rand(0, WIDTH), y: rand(0, HEIGHT), r: rand(.8, 2.7), speed: Math.random() < .3 ? rand(3, 10) : 0 }));
+  return (ctx, dt, amount) => {
+    ctx.lineWidth = 1.4; // strong enough to show against the lit windows
+    ctx.strokeStyle = '#cfdcff';
+    for (const d of share(drops, amount)) {
+      d.y += d.speed * dt;
+      d.x -= d.speed * dt * .13;
+      if (d.y > HEIGHT) { d.y = -d.len; d.x = rand(0, WIDTH + 60); }
+      ctx.globalAlpha = d.alpha;
+      ctx.beginPath();
+      ctx.moveTo(d.x, d.y);
+      ctx.lineTo(d.x - d.len * .13, d.y + d.len);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#e4ecff';
+    ctx.globalAlpha = .34;
+    for (const b of share(beads, amount)) {
+      b.y += b.speed * dt;
+      if (b.y > HEIGHT) { b.y = -3; b.x = rand(0, WIDTH); }
+      ctx.beginPath();
+      ctx.ellipse(b.x, b.y, b.r, b.r * 1.35, 0, 0, 7);
+      ctx.fill();
+    }
+  };
+}
+
 // The city: rain, windows that go on and off, and slow red lights on the roofs.
 async function createCity() {
-  const W = 2000, H = 760;
-  const { windows, beacons } = (await import('/scenes/city-lights.js')).default;
+  // Without its lights the city still gets its rain.
+  const { windows, beacons } = await import('/scenes/city-lights.js').then((file) => file.default).catch(() => ({ windows: [], beacons: [] }));
   const warm = [[255, 196, 112], [255, 178, 88], [255, 212, 146], [255, 164, 74], [255, 226, 180], [196, 212, 240]];
   const lights = windows.map(([q, on, color]) => {
     const [r, g, b] = on ? color : warm[Math.floor(Math.random() * Math.random() * warm.length)];
@@ -41,9 +69,7 @@ async function createCity() {
   for (const [t, c] of [[0, 'rgba(255,176,92,.55)'], [.4, 'rgba(255,160,76,.16)'], [1, 'rgba(255,150,70,0)']]) glow.addColorStop(t, c);
   h.fillStyle = glow; h.fillRect(0, 0, 64, 64);
 
-  // Rain in three depths, each drawn in one go.
-  const depths = [.2, .5, .85].map((z) => ({ z, drops: many(130, () => ({ x: rand(0, W * 1.08), y: rand(0, H), len: 16 + z * 44 + rand(-8, 8), speed: (420 + z * 460) * rand(.9, 1.1) })) }));
-  const beads = many(9, () => ({ x: rand(0, W), y: rand(-H, H), r: rand(1.8, 3.2), speed: rand(14, 46), hold: rand(0, 6) }));
+  const rain = createRain();
 
   // The windows change slowly, so their own layer is redrawn only 10 times a second.
   const layer = new OffscreenCanvas(1, 1);
@@ -87,28 +113,8 @@ async function createCity() {
         const a = (.5 + .5 * Math.sin(time * 1.2 + i * 1.9)) ** 2;
         for (const [r, strength] of [[10, .2], [3, .85]]) { ctx.globalAlpha = a * strength; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
       });
-      if (!amount) return;
-      ctx.strokeStyle = '#d9d2ea';
-      for (const { z, drops } of depths) {
-        ctx.globalAlpha = .12 + .22 * z;
-        ctx.lineWidth = 1.2 + z * 1.6;
-        ctx.beginPath();
-        for (const d of share(drops, amount)) {
-          d.y += d.speed * dt; d.x -= d.speed * .1 * dt;
-          if (d.y > H + 60) { d.y = rand(-90, -20); d.x = rand(0, W * 1.08); }
-          ctx.moveTo(d.x, d.y); ctx.lineTo(d.x + d.len * .1, d.y - d.len);
-        }
-        ctx.stroke();
-      }
-      for (const b of share(beads, Math.min(1, amount * 1.6))) { // water sliding down the glass, in fits and starts
-        b.hold -= dt;
-        if (b.hold < 0) { b.y += b.speed * dt; if (Math.random() < dt * .35) b.hold = rand(.4, 4); }
-        if (b.y > H + 10) { b.y = -10; b.x = rand(0, W); b.hold = 0; }
-        ctx.globalAlpha = .1; ctx.fillStyle = '#e8def2'; ctx.fillRect(b.x - b.r * .3, b.y - 70, b.r * .6, 70);
-        ctx.globalAlpha = .45; ctx.fillStyle = '#4a3b52'; ctx.beginPath(); ctx.ellipse(b.x, b.y, b.r, b.r * 1.35, 0, 0, 7); ctx.fill();
-        ctx.globalAlpha = .75; ctx.fillStyle = '#ffe6c4'; ctx.beginPath(); ctx.arc(b.x - b.r * .25, b.y + b.r * .55, b.r * .34, 0, 7); ctx.fill();
-      }
     });
+    if (amount) rain(ctx, dt, amount);
   }
   return { draw, always: true }; // the city stays awake without rain
 }
