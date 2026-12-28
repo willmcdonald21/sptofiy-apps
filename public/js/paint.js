@@ -1,10 +1,51 @@
-// Paints Vinyl Room's background, in a browser canvas, entirely from code.
-// tools/paint-room.mjs runs this twice, with the lamp on and off, and saves the
-// two pictures. The app fades between them with the lamp slider.
+// Paints Vinyl Room's background entirely from code, once with the lamp on and
+// once with it off. The app fades between the two with the lamp slider.
+// The standard room is painted ahead of time by tools/paint-room.mjs. When you
+// decorate, the app paints your version with the same code (paint-worker.js).
 // Coordinates are the app's 1600x900 scene; the painting runs past its edges.
+
+// Raise this after changing the painting, so saved rooms are painted again.
+export const PAINT_VERSION = 2;
+
+// The choices in the Decorate panel. The first of each is the standard room.
+// Walls and wood are multipliers on the standard colours, so every shade and
+// reflection follows along; `swatch` is only for the button.
+export const CHOICES = {
+  wall: {
+    plum: { name: 'Plum', swatch: '#5d3a5c', tint: [1, 1, 1] },
+    forest: { name: 'Forest', swatch: '#3d5647', tint: [.74, 1.6, .84] },
+    midnight: { name: 'Midnight', swatch: '#33476f', tint: [.62, 1.2, 1.36] },
+    terracotta: { name: 'Terracotta', swatch: '#8d4f38', tint: [1.85, 1.3, .74] },
+    mocha: { name: 'Mocha', swatch: '#6d5340', tint: [1.35, 1.42, .84] },
+  },
+  curtains: {
+    rose: { name: 'Rose', swatch: '#a83e58', low: [56, 18, 42], high: [168, 62, 88], sheen: [255, 150, 140] },
+    emerald: { name: 'Emerald', swatch: '#30745a', low: [12, 36, 34], high: [46, 112, 86], sheen: [186, 214, 146] },
+    navy: { name: 'Navy', swatch: '#3a5294', low: [18, 22, 50], high: [56, 80, 144], sheen: [186, 188, 214] },
+    gold: { name: 'Gold', swatch: '#b87a30', low: [60, 32, 16], high: [182, 118, 48], sheen: [255, 210, 136] },
+    linen: { name: 'Linen', swatch: '#c4aa8c', low: [70, 52, 48], high: [192, 164, 136], sheen: [255, 232, 200] },
+  },
+  wood: {
+    walnut: { name: 'Walnut', swatch: '#7d4427', tint: [1, 1, 1] },
+    espresso: { name: 'Espresso', swatch: '#432a22', tint: [.58, .58, .68] },
+    honey: { name: 'Honey', swatch: '#b97d42', tint: [1.38, 1.5, 1.3] },
+    cherry: { name: 'Cherry', swatch: '#8a3324', tint: [1.18, .74, .78] },
+    driftwood: { name: 'Driftwood', swatch: '#857264', tint: [1.04, 1.4, 1.85] },
+  },
+  mug: {
+    teal: { name: 'Teal', swatch: '#37697a', color: null },
+    cream: { name: 'Cream', swatch: '#d8c3a4', color: [252, 208, 152], stripe: [158, 92, 58] },
+    terracotta: { name: 'Terracotta', swatch: '#b45a3c', color: [204, 98, 64] },
+    sage: { name: 'Sage', swatch: '#84966c', color: [146, 164, 116] },
+    plum: { name: 'Plum', swatch: '#84507a', color: [150, 88, 138] },
+  },
+};
+export const RIGHT_WALL = { both: 'Both', pictures: 'Pictures only', bookshelf: 'Bookshelf only' };
+export const STANDARD = { wall: 'plum', curtains: 'rose', wood: 'walnut', mug: 'teal', rightWall: 'both' };
 
 export const AREA = { x: -800, y: -150, w: 3200, h: 1200 };
 const TABLE = 345;               // where the table meets the wall
+const SHELF = 204;               // the bookcase shelf the frames stand on
 const LAMP = { x: 1445, y: 190 };
 const GLASS = { x: 304, y: 6, w: 672, h: 262 };
 
@@ -19,10 +60,10 @@ function noise(x, y) {
   let fx = x - xi, fy = y - yi;
   fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
   const a = xi & 255, b = yi & 255;
-  const h = (i, j) => perm[perm[(a + i) & 255] + ((b + j) & 255)] / 255;
-  const top = h(0, 0) + (h(1, 0) - h(0, 0)) * fx;
-  const low = h(0, 1) + (h(1, 1) - h(0, 1)) * fx;
-  return top + (low - top) * fy;
+  const left = perm[a], right = perm[(a + 1) & 255], under = (b + 1) & 255;
+  const top = perm[left + b] + (perm[right + b] - perm[left + b]) * fx;
+  const low = perm[left + under] + (perm[right + under] - perm[left + under]) * fx;
+  return (top + (low - top) * fy) / 255;
 }
 const fbm = (x, y) => noise(x, y) * .55 + noise(x * 2.1 + 9, y * 2.1 + 5) * .3 + noise(x * 4.3 + 3, y * 4.3 + 8) * .15;
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -31,10 +72,17 @@ const bell = (v, c, w) => Math.exp(-(((v - c) / w) ** 2));
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 const css = (c, a = 1) => `rgba(${c.map((v) => Math.round(clamp(v, 0, 255))).join(',')},${a})`;
 
-export function paint({ scale, lit }) {
-  const canvas = document.createElement('canvas');
-  canvas.width = AREA.w * scale;
-  canvas.height = AREA.h * scale;
+/** `photos` holds up to two images for the frames; null keeps the drawn art. */
+export function paint({ scale, lit, decor = STANDARD, photos = [null, null] }) {
+  const canvas = new OffscreenCanvas(AREA.w * scale, AREA.h * scale);
+  const choice = (part) => CHOICES[part][decor[part]] ?? Object.values(CHOICES[part])[0];
+  const wallTint = choice('wall').tint;
+  const woodTint = choice('wood').tint;
+  const cloth = choice('curtains');
+  const glaze = choice('mug').color;
+  const stripe = choice('mug').stripe ?? [222, 200, 172];
+  // Lamplight washes colour out, so a tint counts for less near the lamp.
+  const tinted = (c, tint, amount = 1) => c.map((v, i) => v * (1 + (tint[i] - 1) * amount));
   const g = canvas.getContext('2d');
   g.setTransform(scale, 0, 0, scale, -AREA.x * scale, -AREA.y * scale);
 
@@ -76,20 +124,25 @@ export function paint({ scale, lit }) {
 
   // ---------- wall ----------
   function wall() {
+    const near = tinted([44, 29, 56], wallTint), far = tinted([30, 20, 42], wallTint);
+    const washes = [tinted([96, 52, 74], wallTint, .75), tinted([196, 104, 68], wallTint, .36), tinted([255, 178, 98], wallTint, .12)];
+    const night = tinted([40, 36, 66], wallTint, .8);
+    const behind = decor.rightWall === 'pictures' ? Infinity : 1100; // the bookcase hides the rest
     pixels(AREA.x, AREA.y, AREA.w, TABLE - AREA.y, (x, y) => {
+      if ((x > behind && x < 1900) || (x > GLASS.x + 4 && x < GLASS.x + GLASS.w - 4 && y > GLASS.y + 4 && y < GLASS.y + GLASS.h - 4)) return near;
       const n = (fbm(x * .012, y * .012) - .5) * 9 + (noise(x * .8, y * .8) - .5) * 3;
       const d = Math.hypot((x - LAMP.x) * .8, y - LAMP.y);
-      let c = mix([44, 29, 56], [30, 20, 42], smooth(300, -700, x));
+      let c = mix(near, far, smooth(300, -700, x));
       if (lit) {
-        c = mix(c, [96, 52, 74], Math.exp(-d / 620));
-        c = mix(c, [196, 104, 68], .85 * Math.exp(-((d / 270) ** 1.5)));
-        c = mix(c, [255, 178, 98], .72 * Math.exp(-((d / 165) ** 2)));
-      } else c = mix(c, [40, 36, 66], .5 * bell(x, 640, 520));
+        c = mix(c, washes[0], Math.exp(-d / 620));
+        c = mix(c, washes[1], .85 * Math.exp(-((d / 270) ** 1.5)));
+        c = mix(c, washes[2], .72 * Math.exp(-((d / 165) ** 2)));
+      } else c = mix(c, night, .5 * bell(x, 640, 520));
       const low = smooth(230, TABLE, y) * .28;
       return c.map((v) => v * (1 - low) + n);
     });
     // skirting along the back of the table
-    g.fillStyle = linear(0, 314, 0, TABLE, [[0, pick('#3b2027', '#1f1824')], [.15, pick('#57302c', '#2a2130')], [1, '#170d14']]);
+    g.fillStyle = linear(0, 314, 0, TABLE, [[0, css(tinted(pick([59, 32, 39], [31, 24, 36]), woodTint, .8))], [.15, css(tinted(pick([87, 48, 44], [42, 33, 48]), woodTint, .8))], [1, '#170d14']]);
     g.fillRect(AREA.x, 316, AREA.w, TABLE - 316);
     g.save(); g.globalCompositeOperation = 'lighter';
     if (lit) { g.fillStyle = radial(LAMP.x, 322, 420, [[0, 'rgba(210,110,50,.5)'], [1, 'rgba(210,110,50,0)']]); g.fillRect(900, 316, 1100, 26); }
@@ -108,16 +161,19 @@ export function paint({ scale, lit }) {
       const r = seeded(31);
       // two rows of trees, built from many small leaf clumps
       for (const [base, tall, color, b] of [[196, 88, '#20254f', 2.6], [226, 104, '#10122b', 1]]) {
-        soft(b, () => {
-          for (let tx = x - 30; tx < x + w + 40; tx += 34) {
-            const top = base - tall * (.35 + .65 * noise(tx * .013 + base, 4));
-            for (let i = 0; i < 60; i++) {
-              const a = r() * 7, q = Math.sqrt(r());
-              ellipse(tx + Math.cos(a) * 38 * q, top + 20 + Math.sin(a) * 34 * q, 3 + r() * 8, 3 + r() * 6, color);
-            }
-            g.fillStyle = color; g.fillRect(tx - 24, top + 26, 50, 200);
+        // one outline for the whole row, so it is only blurred once
+        const row = new Path2D();
+        for (let tx = x - 30; tx < x + w + 40; tx += 34) {
+          const top = base - tall * (.35 + .65 * noise(tx * .013 + base, 4));
+          for (let i = 0; i < 60; i++) {
+            const a = r() * 7, q = Math.sqrt(r());
+            const cx = tx + Math.cos(a) * 38 * q, cy = top + 20 + Math.sin(a) * 34 * q, rx = 3 + r() * 8;
+            row.moveTo(cx + rx, cy);
+            row.ellipse(cx, cy, rx, 3 + r() * 6, 0, 0, 7);
           }
-        });
+          row.rect(tx - 24, top + 26, 50, 200);
+        }
+        soft(b, () => shape(row, color));
       }
       g.globalCompositeOperation = 'lighter';
       const lights = [[392, 142, 8], [446, 136, 6.5], [455, 188, 7], [612, 190, 8], [650, 193, 9], [682, 136, 8.5], [628, 222, 5], [812, 134, 7], [822, 212, 8], [866, 182, 7.5], [914, 184, 8.5], [940, 214, 6.5], [352, 220, 5.5], [548, 218, 5], [742, 206, 5]];
@@ -142,7 +198,7 @@ export function paint({ scale, lit }) {
       const n = fbm(a * .02, b * .5) * .5 + .7;
       const edge = vertical ? (px - x) / w : 1 - (py - y) / h;
       const warm = pick(.55 + .75 * smooth(200, 1100, px), .62);
-      return mix([48, 25, 20], [98, 54, 34], edge).map((v, i) => v * n * light * warm * pick(1, [.8, .85, 1.15][i]));
+      return tinted(mix([48, 25, 20], [98, 54, 34], edge), woodTint, .85).map((v, i) => v * n * light * warm * pick(1, [.8, .85, 1.15][i]));
     });
   }
 
@@ -183,9 +239,9 @@ export function paint({ scale, lit }) {
       const t0 = topL + (topR - topL) * u, t1 = lowL + (lowR - lowL) * u;
       const end = bottom + Math.sin(wave * 2 * Math.PI) * 5;
       const wide = Math.max(topR - topL, lowR - lowL) / strips + .7;
-      const base = mix(pick([56, 18, 42], [34, 16, 42]), pick([168, 62, 88], [84, 44, 84]), fold * .75 + noise(u * 60, seed) * .08);
+      const base = mix(pick(cloth.low, tinted(cloth.low, [.6, .9, 1])), pick(cloth.high, tinted(cloth.high, [.5, .71, .95])), fold * .75 + noise(u * 60, seed) * .08);
       const light = lit ? .5 + near * (.45 + .4 * u) : .62;
-      const color = mix(base, pick([255, 150, 140], [136, 110, 170]), sheen * pick(.28 + near * .2, .2)).map((v) => v * light);
+      const color = mix(base, pick(cloth.sheen, [136, 110, 170]), sheen * pick(.28 + near * .2, .2)).map((v) => v * light);
       g.fillStyle = linear(0, -140, 0, end, [[0, css(color.map((v) => v * .62))], [.45, css(color)], [.85, css(color.map((v) => v * 1.06))], [1, css(color.map((v) => v * .55))]]);
       g.beginPath();
       g.moveTo(t0, -30); g.quadraticCurveTo(t0 + (t1 - t0) * .35, bottom * .5, t1, end);
@@ -201,28 +257,46 @@ export function paint({ scale, lit }) {
   }
 
   // ---------- pictures and shelves ----------
-  function picture(x, y, w, h, art) {
-    soft(7, () => { g.fillStyle = 'rgba(12,4,14,.6)'; g.fillRect(x - 9, y + 9, w, h); });
+  function picture(x, y, w, h, art, photo = null) {
+    if (decor.rightWall === 'both' && x > 1000 && x < 1400) {
+      // standing on the shelf: shade behind, and a dark line where it touches
+      soft(6, () => { g.fillStyle = 'rgba(8,2,8,.75)'; g.fillRect(x - 7, y + 5, w + 4, h - 5); });
+      soft(1.5, () => { g.fillStyle = 'rgba(4,0,4,.8)'; g.fillRect(x - 3, y + h - 1, w + 5, 4); });
+    } else soft(7, () => { g.fillStyle = 'rgba(12,4,14,.6)'; g.fillRect(x - 9, y + 9, w, h); });
     woodBar(x, y, w, h, 1.5);
     g.fillStyle = 'rgba(20,8,10,.75)'; g.fillRect(x + 7, y + 7, w - 14, h - 14);
     line(`M${x + 1} ${y + h}V${y + 1}H${x + w}`, pick('rgba(255,180,110,.35)', 'rgba(150,150,210,.2)'), 1.2);
     line(`M${x + w - .6} ${y}V${y + h}`, pick('rgba(255,190,110,.6)', 'rgba(150,150,210,.2)'), 1.2);
     g.save(); g.translate(x + 9, y + 9); g.beginPath(); g.rect(0, 0, w - 18, h - 18); g.clip();
-    g.scale((w - 18) / 100, (h - 18) / 130); art(); g.restore();
+    if (photo) {
+      // Fill the frame without stretching; whatever doesn't fit is trimmed.
+      const k = Math.max((w - 18) / photo.width, (h - 18) / photo.height);
+      const pw = photo.width * k, ph = photo.height * k;
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(photo, (w - 18 - pw) / 2, (h - 18 - ph) / 2, pw, ph);
+    } else { g.scale((w - 18) / 100, (h - 18) / 130); art(); }
+    g.restore();
     g.save(); g.globalCompositeOperation = 'multiply';
-    g.fillStyle = pick('rgb(214,164,140)', 'rgb(94,88,130)'); g.fillRect(x + 9, y + 9, w - 18, h - 18); g.restore();
+    // photos keep more of their own colour than the drawn pictures
+    g.fillStyle = photo ? pick('rgb(255,226,200)', 'rgb(122,116,152)') : pick('rgb(214,164,140)', 'rgb(94,88,130)'); g.fillRect(x + 9, y + 9, w - 18, h - 18); g.restore();
     g.fillStyle = linear(x, y, x + w, y + h, [[0, 'rgba(255,230,210,.1)'], [.4, 'rgba(255,230,210,0)']]); g.fillRect(x + 9, y + 9, w - 18, h - 18);
   }
+  // Wide photos get a wide frame. With the bookcase, both frames stand on its
+  // shelf at SHELF, in the same places they hang without it.
   function pictures() {
-    picture(1100, 62, 108, 138, () => {
+    const [first, second] = photos;
+    const wide = (p) => p && p.width > p.height * 1.1;
+    const standing = decor.rightWall === 'both';
+    const spot = (cx, cy, w, h) => [cx - w / 2, standing ? SHELF - h : cy - h / 2, w, h];
+    if (decor.rightWall !== 'bookshelf') picture(...(wide(first) ? (standing ? spot(1158, 0, 118, 92) : spot(1150, 128, 128, 100)) : spot(1154, 131, 108, 138)), () => {
       g.fillStyle = '#e2c8ae'; g.fillRect(0, 0, 100, 130); ellipse(66, 42, 20, 20, '#d8553c');
       shape('M0 88Q26 62 50 82T100 76V130H0z', '#5b7a70'); shape('M0 106Q40 88 100 108V130H0z', '#2c4149');
-    });
-    picture(1230, 100, 82, 104, () => {
+    }, first);
+    if (decor.rightWall !== 'bookshelf') picture(...(wide(second) ? spot(standing ? 1283 : 1272, 152, 96, 76) : spot(1271, 152, 82, 104)), () => {
       g.fillStyle = '#3f4560'; g.fillRect(0, 0, 100, 130);
       shape('M50 78Q20 74 20 42Q50 44 50 78z', '#c9b98c'); shape('M50 66Q52 36 82 32Q82 62 50 66z', '#b4a87e');
       line('M50 112Q51 84 50 60', '#d9c79c', 4);
-    });
+    }, second);
     picture(-560, 54, 120, 150, () => {
       g.fillStyle = '#31506a'; g.fillRect(0, 0, 100, 130); ellipse(34, 36, 15, 15, '#f0dcb0'); shape('M0 96l30-34 24 22 20-26 26 36v36H0z', '#8f5a5e');
     });
@@ -246,6 +320,78 @@ export function paint({ scale, lit }) {
     woodBar(x, y, w, 12, 1.4 * (glow + .3)); 
   }
 
+  // ---------- bookcase behind the lamp ----------
+  function bookcase() {
+    const left = 1082, right = 1916, boards = [-102, 48, SHELF, TABLE];
+    const r = seeded(613);
+    const near = (x, y) => (lit ? Math.exp(-Math.hypot(x - LAMP.x, (y - 180) * 1.1) / 235) : 0);
+    // colour an object by how much lamplight reaches it
+    const lightOn = (c, x, y) => (lit ? tinted(c, [.42 + 1.05 * near(x, y), .36 + .8 * near(x, y), .4 + .42 * near(x, y)]) : tinted(c, [.3, .31, .46]));
+    soft(14, () => { g.fillStyle = 'rgba(8,2,10,.6)'; g.fillRect(left - 5, AREA.y, right - left + 24, TABLE - AREA.y); });
+    pixels(left, AREA.y, right - left, TABLE - AREA.y, (x, y) => {
+      const n = .72 + .4 * fbm(x * .4, y * .012);
+      return lightOn(tinted([74, 38, 27], woodTint, .8), x, y).map((v) => v * n * .8);
+    });
+
+    const cloths = [[142, 56, 48], [48, 84, 92], [176, 118, 62], [92, 62, 108], [92, 108, 70], [160, 82, 56], [200, 168, 124], [58, 62, 96], [120, 44, 58]];
+    const book = (x, base, w, h) => {
+      const c = cloths[Math.floor(r() * cloths.length)], y = base - h;
+      const l = lightOn(c, x + w / 2, y + h / 2);
+      // the side facing the lamp is brighter
+      const lampSide = x + w / 2 < LAMP.x;
+      g.fillStyle = linear(x, 0, x + w, 0, [[0, css(tinted(l, [1, 1, 1].map(() => (lampSide ? .5 : 1.05))))], [.5, css(l)], [1, css(l.map((v) => v * (lampSide ? 1.1 : .5)))]]);
+      g.beginPath(); g.roundRect(x, y, w, h, [2, 2, 0, 0]); g.fill();
+      const gilt = css(lightOn([236, 196, 128], x, y + 20), .75);
+      const style = r();
+      g.fillStyle = gilt;
+      if (style < .4) { g.fillRect(x + 2, y + 9, w - 4, 1.3); g.fillRect(x + 2, y + 13, w - 4, .8); g.fillRect(x + 2, base - 12, w - 4, 1.3); }
+      else if (style < .75) { g.fillRect(x + w * .3, y + h * .22, w * .4, h * .36); } else { g.fillRect(x + 2, y + h * .18, w - 4, 1.2); g.fillRect(x + 2, y + h * .3, w - 4, 1.2); }
+      g.fillStyle = 'rgba(6,2,6,.5)'; g.fillRect(x + w - .4, y + 1, .9, h - 1);
+    };
+    const row = (from, to, base) => { for (let x = from; x < to - 11;) { const w = Math.min(10 + r() * 13, to - x); book(x, base, w, 74 + r() * 36); x += w + .6; } };
+    const stack = (x, base, count) => {
+      let y = base;
+      for (let i = 0; i < count; i++) {
+        const h = 9 + r() * 6, w = 62 - i * 5 - r() * 6, bx = x + r() * 5, l = lightOn(cloths[Math.floor(r() * cloths.length)], x + 30, y);
+        y -= h;
+        g.fillStyle = linear(0, y, 0, y + h, [[0, css(l.map((v) => v * 1.15))], [1, css(l.map((v) => v * .55))]]); g.beginPath(); g.roundRect(bx, y, w, h, 1.5); g.fill();
+        g.fillStyle = css(lightOn([236, 196, 128], x, y), .6); g.fillRect(bx + 8, y + 2, 1.3, h - 4); g.fillRect(bx + w - 10, y + 2, 1.3, h - 4);
+      }
+      return y;
+    };
+    const vase = (x, base, c) => {
+      const l = lightOn(c, x, base - 25);
+      soft(3, () => ellipse(x - 3, base - 1, 19, 4, 'rgba(6,2,6,.7)'));
+      shape(`M${x - 6} ${base - 52}Q${x - 5} ${base - 42} ${x - 15} ${base - 30}Q${x - 20} ${base - 12} ${x - 10} ${base}H${x + 10}Q${x + 20} ${base - 12} ${x + 15} ${base - 30}Q${x + 5} ${base - 42} ${x + 6} ${base - 52}z`,
+        linear(x - 18, 0, x + 18, 0, [[0, css(l.map((v) => v * .45))], [.6, css(l)], [.82, css(l.map((v) => v * 1.35))], [1, css(l.map((v) => v * .7))]]));
+      ellipse(x, base - 52, 6, 1.8, 'rgba(10,4,8,.85)');
+    };
+
+    row(left + 16, right - 16, -102);
+    row(left + 16, 1240, 48); stack(1246, 48, 4); row(1312, right - 16, 48);
+    if (decor.rightWall === 'bookshelf') { row(left + 16, 1176, SHELF); vase(1198, SHELF, [196, 172, 146]); stack(1222, SHELF, 5); row(1290, 1552, SHELF); } else row(1330, 1552, SHELF);
+    vase(1582, SHELF, [112, 146, 140]); row(1608, right - 16, SHELF);
+    row(left + 16, 1172, TABLE); stack(1180, TABLE, 3); vase(1266, TABLE, [168, 92, 66]); row(1290, 1390, TABLE); row(1496, right - 16, TABLE);
+
+    // boards, uprights, and the shade beneath each board
+    for (const y of boards) {
+      if (y === TABLE) continue;
+      g.fillStyle = linear(0, y + 10, 0, y + 48, [[0, 'rgba(6,2,8,.62)'], [1, 'rgba(6,2,8,0)']]); g.fillRect(left, y + 10, right - left, 38);
+      pixels(left, y, right - left, 11, (x, py) => {
+        const n = .75 + .45 * fbm(x * .02, py * .6), top = py - y < 1.6 ? 1.7 : 1;
+        return lightOn(tinted([128, 70, 42], woodTint, .9), x, y).map((v) => v * n * top);
+      });
+    }
+    for (const x of [left, right - 14]) {
+      pixels(x, AREA.y, 14, TABLE - AREA.y, (px, py) => {
+        const n = .75 + .45 * fbm(px * .6, py * .02), lip = px - x > 12.4 ? 1.6 : 1;
+        return lightOn(tinted([122, 66, 40], woodTint, .9), px, py).map((v) => v * n * lip);
+      });
+    }
+    // a little ivy trailing from an upper shelf
+    for (const [x, y, s, a, t] of [[1562, 26, 27, .5, .35], [1584, 28, 26, -.5, .5], [1572, 44, 27, .1, .45], [1556, 60, 25, .4, .6], [1580, 66, 25, -.35, .55], [1568, 86, 24, .15, .7], [1579, 106, 21, -.2, .6], [1570, 124, 19, .2, .7]]) leaf(x, y, s, a, t, 3);
+  }
+
   // ---------- table ----------
   const seams = [TABLE, 388, 446, 520, 612, 724, 860, 1024, 1230];
   function table() {
@@ -260,7 +406,7 @@ export function paint({ scale, lit }) {
       const streak = noise(x * .006 + k * 3, v * .55);
       const fine = noise(x * .035, v * 2.1);
       const tone = .74 + .13 * noise(k * 5.3, 1) + .16 * streak + .1 * fine - .11 * rings;
-      const c = [112 * tone, 57 * tone, 41 * tone];
+      const c = tinted([112 * tone, 57 * tone, 41 * tone], woodTint);
 
       const edge = Math.min(y - seams[k], seams[k + 1] - y);
       const lip = y - seams[k];
@@ -387,6 +533,8 @@ export function paint({ scale, lit }) {
   }
 
   // ---------- mug ----------
+  // One glaze shade: 0 dark to 1 bright. The standard teal keeps its own mix.
+  const glazed = (level, on, off) => (glaze ? css(tinted(glaze, pick([1, 1, 1], [.5, .58, .82])).map((v) => v * level)) : pick(on, off));
   function mug() {
     soft(11, () => ellipse(132, 768, 112, 32, 'rgba(6,1,4,.75)'));
     ellipse(148, 757, 91, 35, pick('#4d2a1a', '#241d28')); ellipse(148, 750, 91, 35, pick('#935732', '#4b4252'));
@@ -397,20 +545,21 @@ export function paint({ scale, lit }) {
     });
     soft(5, () => ellipse(138, 754, 64, 21, 'rgba(8,2,6,.7)'));
     const handle = 'M206 660C258 640 262 718 204 724';
-    line(handle, pick('#173640', '#18222f'), 17); line(handle, pick('#2b5766', '#26394b'), 12);
+    line(handle, glazed(.2, '#173640', '#18222f'), 17); line(handle, glazed(.55, '#2b5766', '#26394b'), 12);
     line('M212 655C254 642 256 712 210 719', pick('rgba(255,190,120,.6)', 'rgba(140,160,220,.3)'), 2);
     const body = 'M84 634Q86 712 98 746Q148 768 198 746Q211 712 213 634z';
-    shape(body, linear(84, 0, 213, 0, pick([[0, '#0d1f29'], [.3, '#22495a'], [.62, '#37697a'], [.86, '#5c8d94'], [1, '#2c5460']], [[0, '#131c29'], [.55, '#344f63'], [1, '#243748']])));
+    shape(body, linear(84, 0, 213, 0, [[0, glazed(.17, '#0d1f29', '#131c29')], [.3, glazed(.42, '#22495a', '#273b4d')], [.62, glazed(.64, '#37697a', '#324d61')], [.86, glazed(.88, '#5c8d94', '#2a3f52')], [1, glazed(.5, '#2c5460', '#243748')]]));
     inside(body, () => {
-      shape('M80 674Q148 700 218 674V704Q148 731 80 704z', linear(84, 0, 213, 0, pick([[0, '#38383f'], [.5, '#7f7b7c'], [.85, '#c0a994'], [1, '#806e63']], [[0, '#2b2e3c'], [.6, '#6d7086'], [1, '#4a4d62']])));
+      shape('M80 674Q148 700 218 674V704Q148 731 80 704z', linear(84, 0, 213, 0, glaze ? [[0, .22], [.4, .5], [.85, .88], [1, .52]].map(([t, k]) => [t, css(tinted(stripe, pick([1, 1, 1], [.5, .55, .75])).map((v) => v * k))])
+        : pick([[0, '#38383f'], [.5, '#7f7b7c'], [.85, '#c0a994'], [1, '#806e63']], [[0, '#2b2e3c'], [.6, '#6d7086'], [1, '#4a4d62']])));
       const r = seeded(21);
       for (let i = 0; i < 260; i++) { const s = .25 + r() * .45; ellipse(84 + r() * 130, 640 + r() * 120, s, s, r() > .4 ? 'rgba(8,20,28,.35)' : 'rgba(230,240,240,.2)'); }
       g.fillStyle = linear(0, 720, 0, 762, [[0, 'rgba(6,8,14,0)'], [1, 'rgba(6,8,14,.55)']]); g.fillRect(80, 716, 140, 50);
       soft(4, () => line('M192 652Q191 700 184 738', pick('rgba(255,206,150,.55)', 'rgba(150,170,230,.2)'), 7));
-      soft(3, () => line('M106 654Q107 700 113 732', 'rgba(130,170,220,.2)', 6));
+      soft(3, () => line('M106 654Q107 700 113 732', glaze ? 'rgba(255,240,225,.13)' : 'rgba(130,170,220,.2)', 6));
     });
-    ellipse(148.5, 634, 64.5, 22, linear(84, 0, 213, 0, pick([[0, '#234957'], [.6, '#5a8b95'], [1, '#93aca2']], [[0, '#26384a'], [1, '#4d6a80']])));
-    ellipse(148.5, 635.5, 57, 18, pick('#1c2f38', '#141c28')); ellipse(148.5, 640, 53, 14.5, pick('#2a120b', '#120d14'));
+    ellipse(148.5, 634, 64.5, 22, linear(84, 0, 213, 0, [[0, glazed(.4, '#234957', '#26384a')], [.6, glazed(.85, '#5a8b95', '#3d566b')], [1, glazed(1.05, '#93aca2', '#4d6a80')]]));
+    ellipse(148.5, 635.5, 57, 18, glazed(.24, '#1c2f38', '#141c28')); ellipse(148.5, 640, 53, 14.5, pick('#2a120b', '#120d14'));
     inside(new Path2D('M95.5 640a53 14.5 0 1 0 106 0a53 14.5 0 1 0 -106 0z'), () => {
       g.fillStyle = radial(166, 648, 46, [[0, pick('rgba(150,70,32,.7)', 'rgba(60,60,100,.5)')], [1, 'rgba(120,50,20,0)']]); g.fillRect(90, 620, 120, 40);
       soft(1.5, () => ellipse(172, 640, 13, 3, pick('rgba(255,196,130,.8)', 'rgba(140,150,220,.4)')));
@@ -433,18 +582,19 @@ export function paint({ scale, lit }) {
     };
     inside(top, () => pixels(cx - 272, 364, 594, 422, (x, y) => {
       const t = wood(x, y, 1);
-      if (!lit) return [118 * t * .4, 66 * t * .42, 44 * t * .72];
+      if (!lit) return tinted([118 * t * .4, 66 * t * .42, 44 * t * .72], woodTint);
       const f = Math.exp(-Math.hypot(x - 1130, (y - 330) * .8) / 520);
       const grain = .45 + .75 * noise(x * .05, y * 1.3);
       const gloss = (.62 * bell(x + (y - 366) * .12, 356, 46) * smooth(560, 372, y) + .6 * bell(x, 846, 40) * smooth(600, 790, y) + .22 * bell(x, 740, 60) * smooth(660, 790, y)) * grain;
       const l = .72 + .75 * f;
-      return [166 * t * l + 250 * gloss * .72, 84 * t * l + 158 * gloss * .72, 38 * t * l + 74 * gloss * .72];
+      const w = tinted([166 * t * l, 84 * t * l, 38 * t * l], woodTint);
+      return [w[0] + 250 * gloss * .72, w[1] + 158 * gloss * .72, w[2] + 74 * gloss * .72];
     }));
     inside(front, () => pixels(cx - 272, 760, 594, 78, (x, y) => {
       const t = wood(x, y + 400, 1.3) * (1 - .55 * smooth(790, 834, y));
-      if (!lit) return [74 * t * .42, 42 * t * .44, 32 * t * .75];
+      if (!lit) return tinted([74 * t * .42, 42 * t * .44, 32 * t * .75], woodTint);
       const gloss = .4 * bell(x, 846, 60) * (.4 + .8 * noise(x * .05, y));
-      return [112 * t * (1 + gloss * 2), 52 * t * (1 + gloss * 2), 29 * t * (1 + gloss)];
+      return tinted([112 * t * (1 + gloss * 2), 52 * t * (1 + gloss * 2), 29 * t * (1 + gloss)], woodTint);
     }));
     soft(.7, () => line(`M${cx - 262} 779Q${cx - 260} 784 ${cx - 252} 784H${cx + 302}Q${cx + 312} 784 ${cx + 315} 777`, pick('rgba(255,190,110,.75)', 'rgba(150,150,210,.3)'), 1.8));
     line(`M${cx - 238} 367H${cx + 284}`, pick('rgba(255,206,136,.65)', 'rgba(150,150,210,.3)'), 1.4);
@@ -470,8 +620,10 @@ export function paint({ scale, lit }) {
     line(`M${cx + 287} 571.5h14v15`, pick('rgba(255,190,120,.55)', 'rgba(150,150,210,.25)'), .9);
   }
 
-  wall(); view(); windowFrame(); curtains(); pictures();
-  shelf(-350, 176, 260, 11); shelf(-900, 176, 270, 5); shelf(1720, 176, 280, 23); shelf(2280, 176, 280, 31);
+  wall(); view(); windowFrame(); curtains();
+  shelf(-350, 176, 260, 11); shelf(-900, 176, 270, 5); shelf(2280, 176, 280, 31);
+  if (decor.rightWall !== 'pictures') bookcase(); else shelf(1720, 176, 280, 23);
+  pictures();
   table(); lamp(); plant(); player(); mug();
 
   // darker corners, to hold the eye in the middle

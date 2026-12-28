@@ -1,5 +1,6 @@
-// Developer tool: repaints public/room/lamp-on.webp and lamp-off.webp from
-// tools/art/paint.js. Run it only after changing the painting.
+// Developer tool: repaints the standard room, public/room/lamp-on.webp and
+// lamp-off.webp, from public/js/paint.js. Run it after changing the painting,
+// and raise PAINT_VERSION there.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +9,7 @@ import { openBrowser } from './browser.mjs';
 const SCALE = 1.6; // one painted pixel per screen pixel at 2560x1440
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 mkdirSync(here('../public/room/'), { recursive: true });
-const source = Buffer.from(readFileSync(here('./art/paint.js'))).toString('base64');
+const source = Buffer.from(readFileSync(here('../public/js/paint.js'))).toString('base64');
 
 async function save(name, lit) {
   const problems = [];
@@ -18,7 +19,8 @@ async function save(name, lit) {
       try {
         const { paint } = await import('data:text/javascript;base64,${source}');
         const canvas = paint({ scale: ${SCALE}, lit: ${lit} });
-        return canvas.toDataURL('image/webp', .9);
+        const blob = await canvas.convertToBlob({ type: 'image/webp', quality: .9 });
+        return await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); });
       } catch (e) { return 'error ' + e.stack; }
     })()`);
     if (!data?.startsWith('data:image/webp')) throw new Error(`${name}: ${data} ${problems}`);
