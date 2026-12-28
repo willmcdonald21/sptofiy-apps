@@ -44,6 +44,13 @@
       <button id="demo-return">Return to an old album</button>
       <button id="demo-pause">Pause</button>
     </div>
+    <div class="row" id="remote" hidden>
+      <button id="allow" hidden>Allow playback controls</button>
+      <button id="previous">Previous</button>
+      <button id="play">Play</button>
+      <button id="next">Next</button>
+      <button id="upnext" aria-expanded="false" aria-controls="queue">Up next</button>
+    </div>
     <div class="row">
       <button id="fullscreen">Full screen</button>
       <button id="connect">Connect Spotify</button>
@@ -58,6 +65,18 @@
     </div>
   </nav>
   <section id="decor" aria-label="Decorate the room" hidden></section>
+  <section id="queue" aria-label="Up next" hidden>
+    <div>
+      <h2>Up next</h2>
+      <ol id="queue-list"></ol>
+    </div>
+    <div>
+      <h2>Add a song</h2>
+      <form id="search"><input type="search" id="search-text" placeholder="Song or artist" aria-label="Song or artist" autocomplete="off" maxlength="100"><button>Search</button></form>
+      <ol id="results"></ol>
+      <p>To remove or reorder songs, use the Spotify app.</p>
+    </div>
+  </section>
   <div id="message" role="status"></div>
   </div>
   <script type="module" src="/js/main.js"></script>

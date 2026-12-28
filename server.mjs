@@ -21,7 +21,27 @@ const TYPES = {
   '.webp': 'image/webp',
 };
 
-const PLAYER_URL = 'https://api.spotify.com/v1/me/player?additional_types=track,episode';
+const API = 'https://api.spotify.com/v1';
+const PLAYER_URL = `${API}/me/player?additional_types=track,episode`;
+
+// The only questions and commands that are passed on to Spotify.
+const COMMANDS = { play: 'PUT', pause: 'PUT', next: 'POST', previous: 'POST' };
+function spotifyRequest(method, path, query) {
+  if (method === 'GET' && path === '/api/player') return { url: PLAYER_URL, method };
+  if (method === 'GET' && path === '/api/queue') return { url: `${API}/me/player/queue`, method };
+  if (method === 'GET' && path === '/api/search') {
+    const q = (query.get('q') ?? '').trim().slice(0, 100);
+    return q ? { url: `${API}/search?${new URLSearchParams({ q, type: 'track', limit: '6' })}`, method } : null;
+  }
+  if (method === 'POST' && path === '/api/queue') {
+    const uri = query.get('uri') ?? '';
+    return /^spotify:(track|episode):[0-9A-Za-z]{10,40}$/.test(uri)
+      ? { url: `${API}/me/player/queue?${new URLSearchParams({ uri })}`, method } : null;
+  }
+  const command = path.match(/^\/api\/control\/(\w+)$/)?.[1];
+  if (method === 'POST' && Object.hasOwn(COMMANDS, command ?? '')) return { url: `${API}/me/player/${command}`, method: COMMANDS[command] };
+  return null;
+}
 
 const HEADERS = {
   'X-Vinyl-Room': '1',
@@ -51,10 +71,11 @@ async function readClientId() {
   }
 }
 
-// Passes one read-only question on to Spotify. Web pages may not be allowed to
+// Passes one question or command on to Spotify. Web pages may not be allowed to
 // read Spotify's Retry-After header, but this server is. Nothing is kept or logged.
-async function askSpotify(authorization, spotify) {
-  const res = await spotify(PLAYER_URL, {
+async function askSpotify({ url, method }, authorization, spotify) {
+  const res = await spotify(url, {
+    method,
     headers: { Authorization: authorization },
     signal: AbortSignal.timeout(10_000),
   });
@@ -71,18 +92,21 @@ export function makeServer({ port = PORT, spotify = fetch, clientId = readClient
     // Refuse other host names, so a website can't reach this server by trickery.
     const actualPort = server.address()?.port ?? port;
     if (req.headers.host !== `${HOST}:${actualPort}`) return reply(403, 'Forbidden');
-    if (req.method !== 'GET' && req.method !== 'HEAD') return reply(405, 'Not allowed');
+    const isApi = req.url.startsWith('/api/');
+    if (req.method !== 'GET' && req.method !== 'HEAD' && !(isApi && req.method === 'POST')) return reply(405, 'Not allowed');
 
     try {
       let path = decodeURIComponent(req.url.split('?')[0]);
       if (path === '/app-config') {
         return reply(200, JSON.stringify({ clientId: await clientId() }), JSON_TYPE, NO_STORE);
       }
-      if (path === '/api/player') {
+      if (isApi) {
+        const ask = spotifyRequest(req.method, path, new URL(req.url, `http://${HOST}`).searchParams);
+        if (!ask) return reply(404, '{}', JSON_TYPE);
         const { authorization } = req.headers;
         if (!/^Bearer [\w.~+/=-]+$/.test(authorization ?? '')) return reply(401, '{}', JSON_TYPE);
         try {
-          const answer = await askSpotify(authorization, spotify);
+          const answer = await askSpotify(ask, authorization, spotify);
           const extra = answer.retryAfter ? { ...NO_STORE, 'Retry-After': answer.retryAfter } : NO_STORE;
           return reply(answer.status, answer.body, JSON_TYPE, extra);
         } catch {

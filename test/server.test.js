@@ -7,7 +7,7 @@ const TOKEN = 'secret-token';
 let answer;
 const asked = [];
 const spotify = async (url, options) => {
-  asked.push({ url, auth: options.headers.Authorization });
+  asked.push({ url, method: options.method, auth: options.headers.Authorization });
   if (answer instanceof Error) throw answer;
   return answer;
 };
@@ -66,6 +66,30 @@ test('passes on Spotify answers, including Retry-After', async () => {
   assert.equal((await get('/api/player', { headers })).status, 204);
   answer = new Error('offline');
   assert.equal((await get('/api/player', { headers })).status, 502);
+});
+
+test('passes on only the known playback commands', async () => {
+  const headers = { Authorization: `Bearer ${TOKEN}` };
+  const root = 'https://api.spotify.com/v1';
+  const uri = 'spotify:track:4iV5W9uYEdYUVa79Axb7Rh';
+  for (const [method, path, sent, url] of [
+    ['POST', '/api/control/play', 'PUT', '/me/player/play'], ['POST', '/api/control/pause', 'PUT', '/me/player/pause'],
+    ['POST', '/api/control/next', 'POST', '/me/player/next'], ['POST', '/api/control/previous', 'POST', '/me/player/previous'],
+    ['GET', '/api/queue', 'GET', '/me/player/queue'], ['POST', `/api/queue?uri=${uri}`, 'POST', `/me/player/queue?uri=${encodeURIComponent(uri)}`],
+    ['GET', '/api/search?q=a%26type%3Dalbum', 'GET', '/search?q=a%26type%3Dalbum&type=track&limit=6'],
+  ]) {
+    answer = new Response(null, { status: 204 });
+    assert.equal((await get(path, { method, headers })).status, 204, path);
+    assert.deepEqual([asked.at(-1).method, asked.at(-1).url], [sent, root + url]);
+  }
+  const before = asked.length;
+  for (const [method, path] of [['GET', '/api/control/next'], ['POST', '/api/control/volume'], ['POST', '/api/control/constructor'],
+    ['POST', '/api/queue?uri=https://evil.example'], ['POST', '/api/player'], ['GET', '/api/search?q='], ['GET', '/api/me']]) {
+    assert.equal((await get(path, { method, headers })).status, 404, path);
+  }
+  assert.equal((await get('/api/control/next', { method: 'POST' })).status, 401);
+  assert.equal((await get('/api/control/next', { method: 'OPTIONS', headers })).status, 405);
+  assert.equal(asked.length, before);
 });
 
 test('does not contact Spotify without a login, or for another host', async () => {

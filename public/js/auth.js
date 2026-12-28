@@ -3,7 +3,9 @@
 
 const AUTHORIZE_URL = 'https://accounts.spotify.com/authorize';
 const TOKEN_URL = 'https://accounts.spotify.com/api/token';
-const SCOPE = 'user-read-playback-state';
+// See what is playing and what is next; press play, pause and skip, and add to the queue.
+const CONTROL = 'user-modify-playback-state';
+const SCOPE = `user-read-playback-state ${CONTROL}`;
 const TOKENS_KEY = 'vinylroom.tokens';
 const LOGIN_KEY = 'vinylroom.login';
 const EARLY_MS = 60_000; // refresh a minute before the token runs out
@@ -33,10 +35,12 @@ export function createAuth({
   };
   const forget = () => storage.removeItem(TOKENS_KEY);
 
-  function save(data, oldRefresh) {
+  function save(data, old) {
     const t = {
       access: data.access_token,
-      refresh: data.refresh_token || oldRefresh,
+      refresh: data.refresh_token || old?.refresh,
+      // Spotify may leave the permissions out when they haven't changed.
+      scope: data.scope ?? (old ? old.scope : SCOPE),
       expiresAt: now() + data.expires_in * 1000,
     };
     storage.setItem(TOKENS_KEY, JSON.stringify(t));
@@ -73,7 +77,7 @@ export function createAuth({
       const data = await requestToken({ grant_type: 'refresh_token', refresh_token: t.refresh });
       // Disconnected in the meantime? Then don't bring the login back.
       if (tokens()?.refresh !== t.refresh) throw new AuthError('expired');
-      return save(data, t.refresh);
+      return save(data, t);
     } catch (err) {
       if (err.kind === 'expired' && tokens()?.refresh === t.refresh) forget();
       throw err;
@@ -82,6 +86,8 @@ export function createAuth({
 
   return {
     get connected() { return tokens() !== null; },
+    /** False for a login made before Vinyl Room had playback buttons. */
+    get canControl() { return (tokens()?.scope ?? '').split(' ').includes(CONTROL); },
 
     /** Prepare a login and return the Spotify address to open. */
     async startLogin() {

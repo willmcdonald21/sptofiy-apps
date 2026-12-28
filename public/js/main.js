@@ -4,6 +4,7 @@ import { createDecor } from './decor.js';
 import { createDemo } from './demo.js';
 import { createPile } from './pile.js';
 import { createPlayback } from './playback.js';
+import { createRemote } from './remote.js';
 import { createRoom, loadImage } from './room.js';
 import { createScene } from './scene.js';
 import { createSettings, readJson, writeJson } from './settings.js';
@@ -62,7 +63,7 @@ async function startSpotify() {
   });
   const playback = createPlayback({
     auth,
-    onReport: (report) => room.update(report),
+    onReport: (report) => { room.update(report); remote.follow(report); },
     onProblem: problem,
     onExpired: (kind) => showDisconnected(kind === 'config'
       ? "Spotify doesn't recognize the Client ID. Check config.json, then refresh."
@@ -71,19 +72,26 @@ async function startSpotify() {
     isHidden: () => document.hidden,
   });
 
+  const login = async () => { location.href = await auth.startLogin(); };
+  // Spotify takes a moment to act on a button, so look twice.
+  const lookSoon = () => [500, 2000].forEach((ms) => setTimeout(() => playback.nudge(), ms));
+  const remote = createRemote({ auth, say, login, onChanged: lookSoon });
+
   function showDisconnected(text) {
+    remote.refresh();
     button.textContent = 'Connect Spotify';
     room.update({ kind: 'none', playing: false });
     problem(text);
   }
   function showConnected() {
     button.textContent = 'Disconnect Spotify';
+    remote.refresh();
     problem(null);
     playback.start();
   }
 
   button.onclick = async () => {
-    if (!auth.connected) { location.href = await auth.startLogin(); return; }
+    if (!auth.connected) { await login(); return; }
     playback.stop();
     auth.disconnect();
     showDisconnected('Spotify is disconnected. Move the mouse to connect again.');

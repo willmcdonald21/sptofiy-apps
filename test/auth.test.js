@@ -36,10 +36,10 @@ function setup(replies = []) {
   return { auth, storage, session, sent, clock, login, saved };
 }
 
-test('login asks for one read permission with PKCE and never a secret', async () => {
+test('login asks only to see and control playback, with PKCE and never a secret', async () => {
   const { auth, sent, login, saved } = setup([granted(1, { refresh_token: 'r1' })]);
   const q = (await login()).searchParams;
-  assert.equal(q.get('scope'), 'user-read-playback-state');
+  assert.equal(q.get('scope'), 'user-read-playback-state user-modify-playback-state');
   assert.equal(q.get('redirect_uri'), 'http://127.0.0.1:8000/callback');
   assert.equal(q.get('code_challenge_method'), 'S256');
   const [req] = sent;
@@ -50,6 +50,19 @@ test('login asks for one read permission with PKCE and never a secret', async ()
   assert.equal('Authorization' in req.headers, false);
   assert.equal(auth.connected, true);
   assert.equal(saved().refresh, 'r1');
+});
+
+test('an older login stays connected but cannot control playback until renewed', async () => {
+  const { auth, storage, clock, login } = setup([granted(1), granted(2, { refresh_token: 'r2' }), granted(3)]);
+  storage.setItem('vinylroom.tokens', JSON.stringify({ access: 'a', refresh: 'r', expiresAt: 0 }));
+  assert.deepEqual([auth.connected, auth.canControl], [true, false]);
+  await auth.getToken(); // renewing the token does not add permissions
+  assert.equal(auth.canControl, false);
+  await login();
+  assert.equal(auth.canControl, true);
+  clock.now += 3600_000;
+  await auth.getToken();
+  assert.equal(auth.canControl, true);
 });
 
 test('a wrong, missing or reused state is refused', async () => {

@@ -1,7 +1,7 @@
 # Vinyl Room
 
 A cozy illustrated room with a record player that follows what you play in
-Spotify. It only displays: you control the music in the Spotify app.
+Spotify. You can pause, skip and add songs from the room, too.
 
 You need Windows, Spotify Premium, and Node.js (the free program that runs
 Vinyl Room on your computer).
@@ -43,8 +43,12 @@ This is free, and tells Spotify that Vinyl Room is yours.
 4. Save the file and refresh the Vinyl Room page.
 
 ### 5. Connect
-Move the mouse, click **Connect Spotify**, and agree. Vinyl Room asks only to
-*see* what is playing. It cannot change anything.
+Move the mouse, click **Connect Spotify**, and agree. Vinyl Room asks to see what
+is playing and to control playback. It can't see or change your playlists,
+liked songs or account details.
+
+Connected before the playback buttons existed? Click **Allow playback controls**
+once.
 
 ## Every day
 
@@ -57,6 +61,15 @@ Move the mouse, click **Connect Spotify**, and agree. Vinyl Room asks only to
 A new album joins the pile after it has played for 3 seconds, so expect its
 cover about 3 to 8 seconds after it starts. **Clear pile** keeps the album
 that's playing now.
+
+## Control the music
+
+Move the mouse to show **Previous**, **Pause**, **Next** and **Up next**. These
+control whichever device is playing Spotify.
+
+**Up next** lists the coming songs. To add one, search for it and click **Add**.
+Spotify doesn't let other apps remove or reorder songs, so do that in the
+Spotify app.
 
 ## Decorate the room
 
@@ -84,6 +97,7 @@ To see the demo, open http://127.0.0.1:8000/?demo=1
 | "Spotify refused access" | Connect with the account that created the developer app, and check that it has Premium. |
 | "Can't reach Spotify" | Check your internet. The room reconnects by itself. |
 | "Spotify asked for a break" | Nothing to do. It continues by itself after the time shown. |
+| "Spotify is asleep" | Press play once in the Spotify app. After that, the buttons work. |
 | Music is playing but the room is still | Wait 30 seconds. If you're in a private session, turn it off in Spotify. |
 | "Another program is already using port 8000" | Close the other program, or restart your computer, then try again. |
 | The page won't load | Make sure the black window is open. If not, double-click `start.bat`. |

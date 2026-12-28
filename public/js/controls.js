@@ -5,16 +5,20 @@ const FADE_MS = 3000;
 export function createControls({ settings, onClear, say, doc = document }) {
   const $ = (id) => doc.getElementById(id);
   const bar = $('controls');
-  const panels = [bar, $('decor')];
+  const panels = [bar, $('decor'), $('queue')];
   let fade = 0;
   let over = false;
+  let still = 0; // times the bar stayed only because of the keyboard focus
 
-  function wake() {
+  function wake(event) {
+    if (event) still = 0;
     doc.body.classList.remove('quiet');
     clearTimeout(fade);
     fade = setTimeout(() => {
       // Don't disappear from under the mouse or a keyboard user.
-      if (over || panels.some((p) => p.querySelector(':focus-visible'))) wake();
+      // A search box left alone for half a minute doesn't count.
+      const focused = panels.map((p) => p.querySelector(':focus-visible')).find(Boolean);
+      if (over || (focused && !(focused.type === 'search' && ++still >= 10))) wake();
       else doc.body.classList.add('quiet');
     }, FADE_MS);
   }
