@@ -5,6 +5,7 @@
 //  - presses every playback button, and adds a song to the queue
 //  - checks keep awake, saved settings and reduced motion
 //  - decorates the room, with test photos, and checks it is remembered
+//  - brings up the control bar and its menus, and checks when they hide
 //  - switches between rain, snow and the fireplace
 //  - saves screenshots of a ready-made pile at each screen size
 // Usage: node tools/screenshot.mjs 1920x1080 2560x1440
@@ -83,7 +84,8 @@ async function run(size, scenario) {
     const seed = (count) => `localStorage.setItem('vinylroom.pile.demo', '${JSON.stringify(seededPile(count))}')`;
 
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
-    const move = (x) => send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y: height / 2 });
+    // near the top, where the controls appear, unless told otherwise
+    const move = (x, y = height * .15) => send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
     await scenario({ send, js, click, shot, quiet, check, until, seed, move, size, intercept: (fn) => { onRequest = fn; } });
   } finally {
     await browser.close();
@@ -199,7 +201,7 @@ function decorator({ js, click, until, seed, send, shot, check, size }) {
       const files = new DataTransfer(); files.items.add(new File([await c.convertToBlob()], 'photo.png', { type: 'image/png' }));
       const input = document.querySelectorAll('#decor input')[${index}]; input.files = files.files; input.dispatchEvent(new Event('change'));
     })()`),
-    photoReady: (index) => until(`document.querySelectorAll('#decor input')[${index}].parentElement.firstChild.ariaPressed === 'true'`),
+    photoReady: (index) => until(`document.querySelectorAll('#decor input')[${index}].parentElement.querySelector('button').textContent === 'Change photo'`),
     pressed: (name) => js(`document.querySelector('[data-choice=${name}]').ariaPressed === 'true'`),
   };
   return d;
@@ -216,14 +218,14 @@ async function decorateWall(tools) {
   await move(300); await sleep(700); await shot('8-panel');
   await click('#decorate'); await d.look('9-both-photos');
   await d.repaint(() => d.pick('right-bookshelf')); await d.look('10-bookshelf-only');
-  if (!await js(`[...document.querySelectorAll('#decor input')].every((i) => i.parentElement.firstChild.disabled)`)) d.fail('photo buttons still work without frames');
+  if (!await js(`[...document.querySelectorAll('#decor input')].every((i) => i.parentElement.querySelector('button').disabled)`)) d.fail('photo buttons still work without frames');
   await d.repaint(() => d.pick('right-pictures')); await d.look('11-pictures-only');
   const before = await js(d.room);
   await send('Page.reload'); await sleep(300); await until(`${d.room}.startsWith('data:')`);
   if (await js(d.room) !== before || !await d.pressed('right-pictures')) d.fail('the room was not remembered');
   await js(`[...document.querySelectorAll('#decor button')].find((b) => b.textContent === 'Reset room').click()`);
   await until(`${d.room}.endsWith('lamp-on.webp')`);
-  if (!await d.pressed('right-both') || await js(`[...document.querySelectorAll('#decor input')].some((i) => i.parentElement.firstChild.ariaPressed === 'true')`)) d.fail('Reset did not restore the room');
+  if (!await d.pressed('right-both') || await js(`[...document.querySelectorAll('#decor input')].some((i) => i.parentElement.querySelector('button').textContent === 'Change photo')`)) d.fail('Reset did not restore the room');
 }
 
 // Every colour once. Quick changes in a row: only the last may appear.
@@ -273,6 +275,48 @@ async function backWall(tools) {
   if (await moves()) d.fail('the fire moves with reduced motion on');
   await send('Emulation.setEmulatedMedia', { features: [] });
   await js(`[...document.querySelectorAll('#decor button')].find((b) => b.textContent === 'Reset room').click()`); await expect('rain', 'Rain');
+}
+
+// When the bar shows and hides, the menus, and how everything fits.
+async function controlBar(tools) {
+  const { send, js, click, shot, until, seed, move, size } = tools;
+  const fail = (text) => problems.push(`${size} bar: ${text}`);
+  const shown = (sel) => js(`(() => { const s = getComputedStyle(document.querySelector('${sel}')); return s.display !== 'none' && s.visibility === 'visible' && s.opacity > .4; })()`);
+  const expect = async (sel, wanted, when) => { if (await shown(sel) !== wanted) fail(`${sel} should ${wanted ? '' : 'not '}show ${when}`); };
+  const [, height] = size.split('x').map(Number);
+  // Watch from the first moment: on a busy computer the bar may have faded again before a look afterwards.
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.barTime = 0; { let from = 0; const look = () => { const b = document.querySelector('#controls'); if (b?.offsetWidth) { from ||= performance.now(); if (getComputedStyle(b).visibility === 'visible') window.barTime = performance.now() - from; } if (window.barTime < 2500) requestAnimationFrame(look); }; look(); }` });
+  await send('Page.navigate', { url }); await until(covers(1)); await until('window.barTime >= 2500');
+  await js(seed(6)); await until(`document.body.classList.contains('quiet') && document.body.classList.contains('still')`); await sleep(500);
+  await expect('#controls', false, 'after a while'); await expect('#handle', false, 'while the mouse rests');
+  await move(500, height * .7); await sleep(500);
+  await expect('#controls', false, 'with the mouse low'); await expect('#handle', true, 'while the mouse moves');
+  if (await js(`getComputedStyle(document.body).cursor`) === 'none') fail('the pointer is hidden while moving');
+  await shot('24-handle');
+  await move(520); await sleep(500); await expect('#controls', true, 'near the top'); await expect('#handle', false, 'beside the bar'); await shot('25-bar');
+  await until(`document.body.classList.contains('quiet')`); await click('#handle'); await sleep(500); await expect('#controls', true, 'after clicking the handle');
+  // resting on the bar keeps it there
+  const at = await js(`(() => { const r = document.querySelector('#gear').getBoundingClientRect(); return [r.x + 20, r.y + 20]; })()`);
+  await move(...at); await sleep(3600); await expect('#controls', true, 'under the mouse');
+  const press = async (x, y) => { for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); };
+  await press(...at); await sleep(500); await expect('#settings', true, 'after clicking the gear'); await shot('26-settings');
+  await click('#decorate'); await sleep(400); await expect('#settings', false, 'behind Decorate'); await expect('#decor', true, 'from Settings');
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape' }); await sleep(300); await expect('#decor', false, 'after Esc');
+  await click('#gear'); await press(500, height * .7); await sleep(300); await expect('#settings', false, 'after clicking the room');
+  // names and sizes of everything that can be clicked
+  await click('#gear');
+  const poor = await js(`[...document.querySelectorAll('#controls button, #settings button')].filter((b) => b.offsetParent).filter((b) => b.offsetHeight < 40 || b.offsetWidth < 40 || !(b.ariaLabel || b.textContent.trim())).map((b) => b.id || b.textContent).join()`);
+  if (poor) fail(`too small or unnamed: ${poor}`);
+  for (const width of [900, 620, 420]) {
+    await send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    for (const open of ['#gear', '#decorate']) {
+      if (!await js(`document.querySelector('${open}').ariaPressed === 'true'`)) await click(open);
+      await sleep(200);
+      const outside = await js(`[...document.querySelectorAll('#controls, .panel')].filter((p) => p.offsetParent || p.offsetWidth).some((p) => { const r = p.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth || r.bottom > innerHeight; }) || document.documentElement.scrollWidth > innerWidth`);
+      if (outside) fail(`${open} does not fit at ${width} wide`);
+    }
+  }
+  console.log(`done ${size} control bar`);
 }
 
 // Everything addressed to Spotify is answered here; nothing leaves this computer.
@@ -329,6 +373,7 @@ async function pretendSpotify(tools) {
     playing = song(0, 'First song');
     await send('Page.navigate', { url: home });
     await until(`${message}.startsWith('Welcome')`);
+    await sleep(4000); if (await js(`document.body.classList.contains('quiet')`)) problems.push('Connect Spotify faded away before connecting');
     await click('#connect');
     await until(covers(1)); await check('Spotify: first album', 1);
     if (await js('location.pathname + location.search') !== '/') problems.push('login code left in the address');
@@ -344,7 +389,7 @@ async function pretendSpotify(tools) {
     await sleep(4000); await quiet(); await sleep(700); await shot('6-spotify');
     playing = new Error('offline');
     await until(`${message}.startsWith("Can't reach")`); await check('Spotify: internet lost', 3); await sleep(600); await shot('7-offline');
-    await click('#connect'); await sleep(300);
+    await click('#disconnect'); await sleep(300);
     if (await js(`localStorage.getItem('vinylroom.tokens')`) !== null) problems.push('login kept after disconnecting');
   } finally {
     own.closeAllConnections();
@@ -411,7 +456,7 @@ async function playbackControls(tools) {
     asleep = true; await click('#next'); await until(`document.querySelector('#message').textContent.startsWith('Spotify is asleep')`);
     const wanted = 'PUT /pause, PUT /play, POST /next, POST /previous, POST /queue';
     if (sent.join(', ') !== wanted) fail(`sent ${sent.join(', ')}`);
-    await click('#connect'); await until(`document.querySelector('#remote').hidden`);
+    await click('#disconnect'); await until(`document.querySelector('#remote').hidden`);
     if (!await hidden('#queue')) fail('the queue stayed open after disconnecting');
     console.log(`done ${size} playback buttons, up next, search, permission`);
   } finally {
@@ -453,7 +498,7 @@ async function soundHere(tools) {
     await click('#sound'); await label('Play sound here');
     await click('#sound'); await label('Stop sound here');
     if (!await js('players.length === 2 && players[0].closed && !players[1].closed')) fail('stopping or restarting left a player behind');
-    await click('#connect'); await until(`players[1].closed && document.querySelector('#remote').hidden`);
+    await click('#disconnect'); await until(`players[1].closed && document.querySelector('#remote').hidden`);
     console.log(`done ${size} sound here`);
   } finally {
     own.closeAllConnections();
@@ -464,7 +509,7 @@ async function soundHere(tools) {
 // Repainting keeps the processor busy, so it waits until the checks that depend on timing are done.
 const together = (list) => Promise.allSettled(list.map(([size, scenario]) => run(size, scenario)));
 const results = [
-  ...await together([['1920x1080', buttons], ['1920x1080', moreButtons], ['2560x1440', pretendSpotify], ['1920x1080', playbackControls], ['1920x1080', soundHere], ['1920x1080', settingsAndMotion], ...sizes.map((s) => [s, looks])]),
+  ...await together([['1920x1080', buttons], ['1920x1080', moreButtons], ['2560x1440', pretendSpotify], ['1920x1080', playbackControls], ['1920x1080', soundHere], ['1920x1080', settingsAndMotion], ['1920x1080', controlBar], ...sizes.map((s) => [s, looks])]),
   ...await together([['2560x1440', decorateWall], ['2560x1440', decorateColors], ['1920x1080', decorateForest], ['3440x1440', backWall]]),
 ];
 for (const r of results) if (r.status === 'rejected') problems.push(String(r.reason));

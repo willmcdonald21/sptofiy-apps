@@ -144,7 +144,10 @@ try {
       console.log(`${name}: ${parts.reduce((s, p) => s + p[1], 0).toFixed(1)}% of one core  (${parts.map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', ')})`);
     };
     await measure(`playing, ${view}`);
-    await js(`document.querySelector('#steam').style.display = 'none'`); await measure('  without steam');
+    // holding the mouse over the bar keeps it, and its blurred glass, on screen
+    await js(`document.querySelector('#controls').dispatchEvent(new Event('pointerenter')); document.querySelector('#handle').click()`); await sleep(500); await measure('  with the control bar showing');
+    await js(`document.querySelector('#controls').dispatchEvent(new Event('pointerleave'))`);
+    await js(`document.querySelector('#steam').style.display = 'none'`); await sleep(4000); await measure('  without steam');
     await js(`document.querySelector('[data-range=${range}]').value = 0; document.querySelector('[data-range=${range}]').dispatchEvent(new Event('input'))`); await measure(`  and without ${view}`);
     await js(`document.querySelector('#steam').style.display = ''; document.querySelector('[data-range=${range}]').value = 60; document.querySelector('[data-range=${range}]').dispatchEvent(new Event('input'))`);
     const { result: { windowId } } = await send('Browser.getWindowForTarget');
