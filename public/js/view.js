@@ -119,31 +119,34 @@ async function createCity() {
   return { draw, always: true }; // the city stays awake without rain
 }
 
-function createSnow() {
-  // Far flakes are small, faint and slow; near ones larger, softer and quicker.
-  const flakes = many(230, () => {
-    const near = Math.random() ** 2.6;
-    return { x: rand(0, WIDTH), y: rand(0, HEIGHT), r: .7 + near * 2.5, speed: 11 + near * 27, alpha: rand(.4, .85) - near * .2,
-      sway: rand(3, 10), pace: rand(.25, .7), phase: rand(0, 7) };
+async function createSnow() {
+  const W = 2000, H = 760;
+  const dot = new OffscreenCanvas(32, 32);
+  const d = dot.getContext('2d');
+  const soft = d.createRadialGradient(16, 16, 0, 16, 16, 16);
+  for (const [t, c] of [[0, 'rgba(255,246,240,1)'], [.35, 'rgba(248,240,244,.75)'], [1, 'rgba(235,232,250,0)']]) soft.addColorStop(t, c);
+  d.fillStyle = soft; d.fillRect(0, 0, 32, 32);
+  // Mostly distant flakes, small and slow; a few near ones, larger and fainter.
+  const flakes = many(700, (_, i) => {
+    const near = i % 12 === 0 ? rand(.75, 1) : i % 3 === 0 ? rand(.4, .7) : rand(.12, .38);
+    return { x: rand(0, W), y: rand(-20, H), near, r: 1.8 + near * near * 7.5, speed: 16 + near * 62, phase: rand(0, 6.3), pace: rand(.25, .7), alpha: near > .7 ? .42 : .35 + near * .7 };
   });
   let time = 0;
-  return (ctx, dt, amount) => {
+  function draw(ctx, dt, amount) {
     time += dt;
-    ctx.fillStyle = '#f1f3ff';
-    for (const f of share(flakes, amount)) {
-      f.y += f.speed * dt;
-      f.x -= f.speed * dt * .16;
-      if (f.y > HEIGHT + 4) { f.y = -4; f.x = rand(0, WIDTH + 40); }
-      if (f.x < -14) f.x += WIDTH + 28;
-      const x = f.x + Math.sin(time * f.pace + f.phase) * f.sway;
-      const soft = f.r > 1.7;
-      if (soft) { ctx.globalAlpha = f.alpha * .3; ctx.beginPath(); ctx.arc(x, f.y, f.r * 1.6, 0, 7); ctx.fill(); }
-      ctx.globalAlpha = f.alpha * (soft ? .75 : 1);
-      ctx.beginPath();
-      ctx.arc(x, f.y, f.r, 0, 7);
-      ctx.fill();
-    }
-  };
+    const wind = 9 + 8 * Math.sin(time * .11);
+    onPicture(ctx, ART.snow, () => {
+      for (const f of share(flakes, amount)) {
+        f.y += f.speed * dt;
+        f.x += (wind * (.4 + f.near) + Math.sin(time * f.pace + f.phase) * 13 * f.near) * dt;
+        if (f.y > H + 12) { f.y = -12; f.x = rand(-40, W); }
+        if (f.x > W + 12) f.x = -12; else if (f.x < -12) f.x = W + 12;
+        ctx.globalAlpha = f.alpha;
+        ctx.drawImage(dot, f.x - f.r, f.y - f.r, f.r * 2, f.r * 2);
+      }
+    });
+  }
+  return { draw };
 }
 
 // The hearth in paint.js puts the logs here, measured on this canvas.
@@ -209,7 +212,7 @@ function createFire() {
 export function createView(canvas, light) {
   const ctx = canvas.getContext('2d');
   // Made, with the files it needs, only when it is chosen.
-  const effects = { rain: createCity, snow: async () => ({ draw: createSnow() }), fireplace: async () => ({ draw: createFire() }) };
+  const effects = { rain: createCity, snow: createSnow, fireplace: async () => ({ draw: createFire() }) };
   let effect = null;
   let view = null; // nothing moves until the painting is there
   let amounts = {};

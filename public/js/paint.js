@@ -6,7 +6,7 @@
 // Coordinates are the app's 1600x900 scene; the painting runs past its edges.
 
 // Raise this after changing the painting, so saved rooms are painted again.
-export const PAINT_VERSION = 4;
+export const PAINT_VERSION = 5;
 
 // The choices in the Decorate panel. The first of each is the standard room.
 // Walls and wood are multipliers on the standard colours, so every shade and
@@ -61,6 +61,7 @@ const GLASS = { x: 304, y: 6, w: 672, h: 262 };
 // own shape. The moving parts (view.js) are placed by the same numbers.
 export const ART = {
   rain: { src: '/scenes/city.webp', x: 295.3, y: 6, w: 689.5, h: 262 },
+  snow: { src: '/scenes/snow.webp', x: 295.3, y: 6, w: 689.5, h: 262 },
 };
 // The fireplace opening: a low arch, part of a circle around (x, archY).
 const HEARTH = { x: 640, half: 210, top: 80, spring: 118, floor: 240, r: 599.3, archY: 679.3 };
@@ -171,71 +172,6 @@ export function paint({ scale, lit, decor = STANDARD, photos = [null, null], art
   }
 
   // ---------- window ----------
-  function snowyView() {
-    const { x, y, w, h } = GLASS;
-    const r = seeded(47);
-    inside(new Path2D(`M${x} ${y}h${w}v${h}h${-w}z`), () => {
-      // snow clouds hold the town's light, so the sky is paler than on a rainy night
-      g.fillStyle = linear(0, y, 0, y + h, [[0, '#2b3166'], [.45, '#4a4a86'], [.75, '#77699c'], [1, '#8d7ba6']]);
-      g.fillRect(x, y, w, h);
-      soft(16, () => {
-        for (const [cx, cy, rx, ry, c] of [[370, 48, 130, 24, '#565a98'], [640, 84, 170, 20, '#6d6aa6'], [880, 44, 130, 22, '#50548f'], [520, 126, 140, 14, '#8479ae']]) { g.globalAlpha = .55; ellipse(cx, cy, rx, ry, c); }
-      });
-      // rows of firs, each layer of branches carrying snow
-      for (const [base, tall, step, tree, snow, b] of [[214, 92, 27, '#43477c', '#8386b8', 1.8], [238, 124, 58, '#1b2548', '#b9c0e4', .4]]) {
-        soft(b, () => {
-          for (let tx = x - 20; tx < x + w + 30; tx += step * (.75 + r() * .6)) {
-            const high = tall * (.55 + .5 * r()), wide = high * .3;
-            const trunk = new Path2D(), white = new Path2D();
-            for (let i = 0; i < 6; i++) {
-              const top = base - high + i * high * .15, low = top + high * .27, half = wide * (.26 + i * .148);
-              trunk.moveTo(tx, top); trunk.quadraticCurveTo(tx + half * .4, low - high * .09, tx + half, low);
-              trunk.quadraticCurveTo(tx, low + high * .05, tx - half, low); trunk.quadraticCurveTo(tx - half * .4, low - high * .09, tx, top);
-              // a ledge of snow along each layer of branches
-              white.moveTo(tx - half, low); white.quadraticCurveTo(tx - half * .5, low - high * .08, tx - half * .2, low - high * .125);
-              white.quadraticCurveTo(tx, low - high * .15, tx + half * .25, low - high * .12); white.quadraticCurveTo(tx + half * .5, low - high * .08, tx + half, low);
-              white.quadraticCurveTo(tx + half * .4, low - high * .045, tx + half * .1, low - high * .075); white.quadraticCurveTo(tx - half * .4, low - high * .035, tx - half, low);
-            }
-            shape(trunk, tree); g.globalAlpha = .78; shape(white, snow); g.globalAlpha = 1;
-          }
-        });
-      }
-      // deep snow on the ground
-      soft(1.2, () => {
-        shape(`M${x - 9} 222Q400 200 520 219T760 214T${x + w + 9} 208V290H${x - 9}z`, linear(0, 204, 0, 268, [[0, '#8d8fc0'], [1, '#6d6fa4']]));
-        shape(`M${x - 9} 246Q430 226 600 243T${x + w + 9} 234V290H${x - 9}z`, linear(0, 228, 0, 270, [[0, '#b7bade'], [1, '#8c8fc0']]));
-      });
-      // two cabins with someone home
-      for (const [cx, low, s] of [[560, 226, 1], [868, 224, .86]]) {
-        soft(12, () => ellipse(cx, low - 9 * s, 52 * s, 24 * s, 'rgba(255,146,66,.42)'));
-        soft(4, () => ellipse(cx, low + 5, 44 * s, 6, 'rgba(255,160,84,.6)'));
-        soft(.5, () => {
-          shape(`M${cx + 11 * s} ${low - 48 * s}h${8 * s}v${20 * s}h${-8 * s}z`, '#2c2038'); shape(`M${cx + 9.5 * s} ${low - 51 * s}h${11 * s}v${4 * s}h${-11 * s}z`, '#d9dbf0');
-          shape(`M${cx - 25 * s} ${low + 2}V${low - 21 * s}L${cx} ${low - 42 * s}L${cx + 25 * s} ${low - 21 * s}V${low + 2}z`, '#352337');
-          shape(`M${cx - 32 * s} ${low - 17 * s}L${cx} ${low - 46 * s}L${cx + 32 * s} ${low - 17 * s}L${cx + 27 * s} ${low - 14 * s}L${cx} ${low - 38 * s}L${cx - 27 * s} ${low - 14 * s}z`, '#d3d6ee');
-          for (const dx of [-16, 5]) { g.fillStyle = '#ffb860'; g.fillRect(cx + dx * s, low - 17 * s, 11 * s, 11 * s); g.fillStyle = '#5a2f2c'; g.fillRect(cx + (dx + 5) * s, low - 17 * s, 1.1, 11 * s); g.fillRect(cx + dx * s, low - 12 * s, 11 * s, 1.1); }
-        });
-      }
-      // lights further off
-      for (const [cx, cy, s] of [[404, 190, 3.4], [468, 197, 2.8], [690, 195, 3.2], [768, 199, 2.8], [944, 193, 3.2]]) {
-        g.fillStyle = radial(cx, cy, s * 7, [[0, 'rgba(255,150,70,.6)'], [.4, 'rgba(255,140,70,.2)'], [1, 'rgba(255,130,70,0)']]); g.fillRect(cx - 30, cy - 30, 60, 60);
-        soft(.7, () => ellipse(cx, cy, s, s, '#ffc27a'));
-      }
-      // frost creeping in from the corners of each pane, and snow along the bottom
-      const third = w / 3;
-      for (let i = 0; i < 3; i++) {
-        const left = x + i * third + 7, right = x + (i + 1) * third - 7, low = y + h;
-        for (const [cx, cy, size] of [[left, low, 86], [right, low, 78], [left, y, 46], [right, y, 52]]) {
-          g.fillStyle = radial(cx, cy, size, [[0, 'rgba(222,230,255,.42)'], [.5, 'rgba(214,224,255,.15)'], [1, 'rgba(214,224,255,0)']]);
-          g.fillRect(cx - size, cy - size, size * 2, size * 2);
-        }
-        const drift = (lift) => `M${left - 8} ${low - 17 + lift}Q${left + 34} ${low - 7 + lift} ${left + 82} ${low - 8 + lift}T${right - 34} ${low - 9 + lift}T${right + 8} ${low - 20 + lift}V${low + 5}H${left - 8}z`;
-        soft(2, () => shape(drift(-2), 'rgba(50,46,96,.45)'));
-        soft(.6, () => shape(drift(0), linear(0, low - 20, 0, low, [[0, '#dfe2f5'], [1, '#a6a9d0']])));
-      }
-    });
-  }
-
   // ---------- fireplace ----------
   // Light from the fire on something at (x, y): 1 beside the flames, fading out.
   const fireOn = (x, y) => Math.exp(-Math.hypot((x - HEARTH.x) * .8, y - 205) / 170);
@@ -411,7 +347,7 @@ export function paint({ scale, lit, decor = STANDARD, photos = [null, null], art
     g.save(); g.globalCompositeOperation = 'lighter';
     for (let i = 0; i < 3; i++) {
       const cx = x + third * (i + .5);
-      g.fillStyle = radial(cx, y + h + 18, 105, [[0, snowy ? 'rgba(170,168,230,.5)' : 'rgba(120,110,190,.42)'], [1, 'rgba(110,100,180,0)']]);
+      g.fillStyle = radial(cx, y + h + 18, 105, [[0, snowy ? 'rgba(216,160,176,.46)' : 'rgba(120,110,190,.42)'], [1, 'rgba(110,100,180,0)']]);
       g.save(); g.beginPath(); g.rect(x - 40, y + h + 1, w + 80, 24); g.clip(); g.fillRect(cx - 110, y + h, 220, 26); g.restore();
     }
     for (const px of [x + third - 7, x + 2 * third - 7, x + w]) { g.fillStyle = pick('rgba(255,150,90,.32)', 'rgba(130,140,220,.25)'); g.fillRect(px + 12, y, 1.4, h); }
@@ -862,7 +798,7 @@ export function paint({ scale, lit, decor = STANDARD, photos = [null, null], art
 
   wall();
   if (fireside) fireplace();
-  else { if (snowy) snowyView(); else outside(); windowFrame(); curtains(); }
+  else { outside(); windowFrame(); curtains(); }
   shelf(-350, 176, 260, 11); shelf(-900, 176, 270, 5); shelf(2280, 176, 280, 31);
   if (decor.rightWall !== 'pictures') bookcase(); else shelf(1720, 176, 280, 23);
   pictures();
