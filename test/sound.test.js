@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSound } from '../public/js/sound.js';
 
+const fakeButton = () => ({ querySelector: () => ({}), classList: { toggle() {} } });
 const settle = () => new Promise((done) => { setTimeout(done, 5); });
 
 function setup({ canStream = true, connects = true, load, replies = [] } = {}) {
-  const s = { said: [], sent: [], players: [], logins: 0, changes: 0, waits: [], button: {} };
+  const s = { said: [], sent: [], players: [], logins: 0, changes: 0, waits: [], button: fakeButton() };
   s.auth = { connected: true, canControl: true, canStream, getToken: async () => 'token' };
   class Player {
     constructor(options) { Object.assign(this, { options, on: {}, active: 0, resumed: 0, closed: false }); s.players.push(this); }
@@ -29,7 +30,7 @@ function setup({ canStream = true, connects = true, load, replies = [] } = {}) {
 test('asks for permission first, and loads nothing before the click', async () => {
   let loads = 0;
   const s = setup({ canStream: false, load: async () => { loads++; } });
-  assert.equal(s.button.textContent, 'Allow sound here');
+  assert.equal(s.button.ariaLabel, 'Allow sound here');
   await s.click();
   assert.deepEqual([s.logins, loads], [1, 0]);
 });
@@ -37,16 +38,16 @@ test('asks for permission first, and loads nothing before the click', async () =
 test('becomes a device, moves the music here once, and stops', async () => {
   const s = setup();
   const p = await s.click();
-  assert.deepEqual([p.options.name, p.active, s.button.textContent], ['Vinyl Room', 1, 'Starting sound…']);
+  assert.deepEqual([p.options.name, p.active, s.button.ariaLabel], ['Vinyl Room', 1, 'Starting sound…']);
   assert.equal(await new Promise((ok) => { p.options.getOAuthToken(ok); }), 'token');
   p.on.ready({ device_id: 'dev1' }); await settle();
-  assert.deepEqual([s.sent, s.button.textContent], [['POST /api/device?id=dev1'], 'Stop sound here']);
+  assert.deepEqual([s.sent, s.button.ariaLabel], [['POST /api/device?id=dev1'], 'Stop sound here']);
   p.on.not_ready({}); p.on.ready({ device_id: 'dev1' }); await settle();
   assert.equal(s.sent.length, 1); // a reconnection doesn't take the music back
   await s.click();
-  assert.deepEqual([p.closed, s.button.textContent, s.players.length], [true, 'Play sound here', 1]);
+  assert.deepEqual([p.closed, s.button.ariaLabel, s.players.length], [true, 'Play sound here', 1]);
   p.on.ready({ device_id: 'dev1' }); await settle();
-  assert.equal(s.button.textContent, 'Play sound here'); // late news is ignored
+  assert.equal(s.button.ariaLabel, 'Play sound here'); // late news is ignored
 });
 
 test('the room looks again only when the song or pause really changes', async () => {
@@ -69,9 +70,9 @@ test('a blocked browser needs one more click', async () => {
   const s = setup();
   const p = await s.click();
   p.on.ready({ device_id: 'd' }); p.on.autoplay_failed(); await settle();
-  assert.equal(s.button.textContent, 'Play sound here');
+  assert.equal(s.button.ariaLabel, 'Play sound here');
   await s.click();
-  assert.deepEqual([p.active, p.resumed, p.closed, s.button.textContent], [2, 1, false, 'Stop sound here']);
+  assert.deepEqual([p.active, p.resumed, p.closed, s.button.ariaLabel], [2, 1, false, 'Stop sound here']);
 });
 
 test('every failure stops the player and says why', async () => {
@@ -80,7 +81,7 @@ test('every failure stops the player and says why', async () => {
     const p = await s.click();
     p.on[event]({ message: 'x' });
     assert.match(s.said.at(-1), words);
-    assert.deepEqual([p.closed, s.button.textContent], [true, 'Play sound here']);
+    assert.deepEqual([p.closed, s.button.ariaLabel], [true, 'Play sound here']);
   }
   const offline = setup({ load: async () => { throw new Error('x'); } });
   await offline.click();
@@ -103,7 +104,7 @@ test('disconnecting Spotify stops the sound and hides the button', async () => {
 });
 
 test('a login from before the playback buttons existed is still offered sound', () => {
-  const button = {};
+  const button = fakeButton();
   createSound({ auth: { connected: true, canControl: false, canStream: false }, button });
-  assert.deepEqual([button.hidden, button.textContent], [false, 'Allow sound here']);
+  assert.deepEqual([button.hidden, button.ariaLabel], [false, 'Allow sound here']);
 });

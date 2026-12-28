@@ -2,6 +2,8 @@
 // Spotify's own player. Casting the tab then sends the music along with the room.
 // Nothing is loaded from Spotify's player until the button is clicked.
 
+import { label } from './label.js';
+
 const PLAYER_SCRIPT = 'https://sdk.scdn.co/spotify-player.js';
 const START_MS = 20_000; // give up if Spotify hasn't answered by then
 const TRIES = 4;         // a new device can take a moment to be recognized
@@ -33,8 +35,9 @@ export function createSound({
   function show(next = state) {
     state = next;
     button.hidden = !auth.connected;
-    button.textContent = !auth.canStream ? 'Allow sound here'
+    const text = !auth.canStream ? 'Allow sound here'
       : { off: 'Play sound here', starting: 'Starting sound…', on: 'Stop sound here', blocked: 'Play sound here' }[state];
+    label(button, text, { words: state !== 'on' }); // only an icon once it plays
     button.ariaPressed = String(state === 'on');
   }
 

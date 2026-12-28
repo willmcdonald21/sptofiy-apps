@@ -57,7 +57,7 @@ function paintInBackground(job) {
   return { done, cancel: () => worker.terminate() };
 }
 
-export async function createDecor({ say, problem, onView, doc = document }) {
+export async function createDecor({ say, problem, onView, panels, doc = document }) {
   const $ = (id) => doc.getElementById(id);
   const store = openStore();
   const panel = $('decor');
@@ -157,17 +157,19 @@ export async function createDecor({ say, problem, onView, doc = document }) {
   function photoLine(index) {
     const input = make('input', { type: 'file', accept: 'image/*', hidden: true });
     input.onchange = () => { if (input.files[0]) choosePhoto(index, input.files[0]); input.value = ''; };
-    const choose = make('button', { textContent: FRAMES[index], title: 'Choose a picture from your computer', onclick: () => input.click() });
-    const remove = make('button', { textContent: 'Remove', ariaLabel: `Remove ${FRAMES[index].toLowerCase()}`, onclick: () => {
+    const name = FRAMES[index].toLowerCase();
+    const choose = make('button', { title: 'Choose a photo from your computer', onclick: () => input.click() });
+    const remove = make('button', { textContent: 'Remove', ariaLabel: `Remove ${name}`, onclick: () => {
       change('photos', decor.photos.map((p, i) => (i === index ? null : p)));
     } });
     updates.push(() => {
       // No frames to fill with only the bookshelf; the photos are kept for later.
       choose.disabled = remove.disabled = decor.rightWall === 'bookshelf';
       remove.hidden = !decor.photos[index];
-      choose.ariaPressed = String(Boolean(decor.photos[index]));
+      choose.textContent = decor.photos[index] ? 'Change photo' : 'Choose photo';
+      choose.ariaLabel = `${choose.textContent}, ${name}`;
     });
-    return make('div', { className: 'line' }, choose, remove, input);
+    return make('div', { className: 'line' }, make('span', { textContent: FRAMES[index] }), choose, remove, input);
   }
   function wordLine(title, part, prefix, options) {
     const line = make('div', { className: 'line' }, make('span', { textContent: title }));
@@ -183,13 +185,9 @@ export async function createDecor({ say, problem, onView, doc = document }) {
   updates.push(() => { reset.disabled = isStandard(decor); });
 
   // Two columns: colours on the left, furnishings on the right.
-  const right = [wordLine('Back wall', 'view', 'view', BACK_WALL), wordLine('Right wall', 'rightWall', 'right', RIGHT_WALL), photoLine(0), photoLine(1), make('div', { className: 'line' }, reset)];
+  const right = [wordLine('Back wall', 'view', 'view', BACK_WALL), wordLine('Right wall', 'rightWall', 'right', RIGHT_WALL), photoLine(0), photoLine(1), make('div', { className: 'line' }, make('span'), reset)];
   Object.keys(CHOICES).forEach((part, i) => panel.append(colorLine(part), right[i] ?? ''));
-  $('decorate').onclick = () => {
-    panel.hidden = !panel.hidden;
-    $('decorate').ariaExpanded = String(!panel.hidden);
-    $('decorate').ariaPressed = String(!panel.hidden);
-  };
+  panels.add('decorate', $('decorate'), panel);
 
   // ---------- start ----------
   let decor = cleanDecor(await store.get('choices'));

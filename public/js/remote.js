@@ -1,6 +1,7 @@
 // The playback buttons and the "Up next" list.
 
 import { AuthError, seconds } from './auth.js';
+import { label } from './label.js';
 
 const SHOWN = 8; // songs listed under "Up next"
 
@@ -50,7 +51,7 @@ export function createSender({ auth, fetch = globalThis.fetch.bind(globalThis), 
   };
 }
 
-export function createRemote({ auth, say, onChanged, login, doc = document }) {
+export function createRemote({ auth, say, onChanged, login, panels, doc = document }) {
   const $ = (id) => doc.getElementById(id);
   const send = createSender({ auth });
   const buttons = ['previous', 'play', 'next', 'upnext'].map($);
@@ -66,8 +67,8 @@ export function createRemote({ auth, say, onChanged, login, doc = document }) {
     $('remote').hidden = !connected;
     $('allow').hidden = canControl;
     for (const b of buttons) b.hidden = !canControl;
-    $('play').textContent = playing ? 'Pause' : 'Play';
-    if (!connected || !canControl) close();
+    label($('play'), playing ? 'Pause' : 'Play', { icon: playing ? 'pause' : 'play' });
+    if (!connected || !canControl) panels.close('upnext');
   }
 
   async function command(name) {
@@ -123,22 +124,10 @@ export function createRemote({ auth, say, onChanged, login, doc = document }) {
     fill($('queue-list'), problem ? [] : songs, problem ?? 'Nothing is waiting to play.');
   }
 
-  function close() {
-    panel.hidden = true;
-    $('upnext').ariaExpanded = $('upnext').ariaPressed = 'false';
-  }
-
   for (const name of ['previous', 'next']) $(name).onclick = () => command(name);
   $('play').onclick = () => command(playing ? 'pause' : 'play');
   $('allow').onclick = login;
-  $('upnext').onclick = () => {
-    if (!panel.hidden) { close(); return; }
-    if (!$('decor').hidden) $('decorate').click(); // one panel at a time
-    panel.hidden = false;
-    $('upnext').ariaExpanded = $('upnext').ariaPressed = 'true';
-    showQueue();
-  };
-  $('decorate').addEventListener('click', () => { if (!$('decor').hidden) close(); });
+  panels.add('upnext', $('upnext'), panel, showQueue);
   $('search').onsubmit = async (event) => {
     event.preventDefault();
     const q = $('search-text').value.trim();

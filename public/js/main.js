@@ -2,6 +2,7 @@ import { createAuth } from './auth.js';
 import { createControls, createMessage } from './controls.js';
 import { createDecor } from './decor.js';
 import { createDemo } from './demo.js';
+import { createPanels } from './panels.js';
 import { createPile } from './pile.js';
 import { createPlayback } from './playback.js';
 import { createRemote, createSender } from './remote.js';
@@ -22,7 +23,8 @@ const room = createRoom({
 });
 
 const settings = createSettings(localStorage, apply);
-const controls = createControls({ settings, say, onClear: () => room.clear() });
+const panels = createPanels();
+const controls = createControls({ settings, panels, say, onClear: () => room.clear() });
 function apply(values) {
   scene.applySettings(values);
   room.setPlainLabel(values.plainLabel);
@@ -30,7 +32,7 @@ function apply(values) {
 }
 apply(settings.values);
 
-createDecor({ say, problem, onView: scene.setView });
+createDecor({ say, problem, panels, onView: scene.setView });
 
 if (isDemo) {
   createDemo({ room, pile, say });
@@ -44,6 +46,7 @@ if (isDemo) {
 async function startSpotify() {
   document.getElementById('spotify-logo').hidden = false;
   const button = document.getElementById('connect');
+  const leave = document.getElementById('disconnect');
   const query = location.search;
   const returning = location.pathname === '/callback';
   if (returning) history.replaceState(null, '', '/'); // keep the login code out of the address bar
@@ -52,6 +55,7 @@ async function startSpotify() {
   try { clientId = (await (await fetch('/app-config')).json()).clientId; } catch { /* handled below */ }
   if (!clientId) {
     problem('Almost ready: paste your Client ID into config.json, then refresh this page. The README shows how.');
+    controls.pin(true);
     button.onclick = () => say('First paste your Client ID into config.json');
     return;
   }
@@ -68,7 +72,7 @@ async function startSpotify() {
     onProblem: problem,
     onExpired: (kind) => showDisconnected(kind === 'config'
       ? "Spotify doesn't recognize the Client ID. Check config.json, then refresh."
-      : 'Your Spotify login has ended. Move the mouse and choose Connect Spotify.'),
+      : 'Your Spotify login has ended. Choose Connect Spotify.'),
     dueIn: () => pile.dueIn(),
     isHidden: () => document.hidden,
   });
@@ -76,29 +80,34 @@ async function startSpotify() {
   const login = async () => { location.href = await auth.startLogin(); };
   // Spotify takes a moment to act on a button, so look twice.
   const lookSoon = () => [500, 2000].forEach((ms) => setTimeout(() => playback.nudge(), ms));
-  const remote = createRemote({ auth, say, login, onChanged: lookSoon });
+  const remote = createRemote({ auth, say, login, panels, onChanged: lookSoon });
   const sound = createSound({ auth, say, login, onChanged: lookSoon, send: createSender({ auth }), button: document.getElementById('sound') });
 
   function showDisconnected(text) {
     remote.refresh();
     sound.refresh();
-    button.textContent = 'Connect Spotify';
+    button.hidden = false;
+    leave.hidden = true;
+    controls.pin(true);
     room.update({ kind: 'none', playing: false });
     problem(text);
   }
   function showConnected() {
-    button.textContent = 'Disconnect Spotify';
+    button.hidden = true;
+    leave.hidden = false;
+    controls.pin(false);
     remote.refresh();
     sound.refresh();
     problem(null);
     playback.start();
   }
 
-  button.onclick = async () => {
-    if (!auth.connected) { await login(); return; }
+  button.onclick = login;
+  leave.onclick = () => {
     playback.stop();
     auth.disconnect();
-    showDisconnected('Spotify is disconnected. Move the mouse to connect again.');
+    panels.close('settings');
+    showDisconnected('Spotify is disconnected. Choose Connect Spotify to connect again.');
   };
   addEventListener('online', () => playback.nudge());
   document.addEventListener('visibilitychange', () => { if (!document.hidden) playback.nudge(); });
@@ -107,7 +116,7 @@ async function startSpotify() {
     if (event.key !== 'vinylroom.tokens') return;
     if (auth.connected) { showConnected(); return; }
     playback.stop();
-    showDisconnected('Spotify is disconnected. Move the mouse to connect again.');
+    showDisconnected('Spotify is disconnected. Choose Connect Spotify to connect again.');
   });
 
   if (returning) {
@@ -125,5 +134,5 @@ async function startSpotify() {
     }
   }
   if (auth.connected) showConnected();
-  else showDisconnected('Welcome! Move the mouse and choose Connect Spotify.');
+  else showDisconnected('Welcome! Choose Connect Spotify to begin.');
 }

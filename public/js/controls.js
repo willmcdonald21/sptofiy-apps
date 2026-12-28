@@ -1,49 +1,55 @@
 // The hidden control bar: appears when the mouse moves, fades after 3 seconds.
 
+import { label } from './label.js';
+
 const FADE_MS = 3000;
 
-export function createControls({ settings, onClear, say, doc = document }) {
+export function createControls({ settings, panels, onClear, say, doc = document }) {
   const $ = (id) => doc.getElementById(id);
-  const bar = $('controls');
-  const panels = [bar, $('decor'), $('queue')];
+  const top = $('top');
+  const areas = [$('controls'), ...top.querySelectorAll('.panel')];
   let fade = 0;
   let over = false;
+  let pinned = false; // stay, for example until Spotify is connected
   let still = 0; // times the bar stayed only because of the keyboard focus
 
-  function wake(event) {
-    if (event) still = 0;
+  function wake(byHand = true) {
+    if (byHand) still = 0;
     doc.body.classList.remove('quiet');
     clearTimeout(fade);
     fade = setTimeout(() => {
       // Don't disappear from under the mouse or a keyboard user.
       // A search box left alone for half a minute doesn't count.
-      const focused = panels.map((p) => p.querySelector(':focus-visible')).find(Boolean);
-      if (over || (focused && !(focused.type === 'search' && ++still >= 10))) wake();
+      const focused = top.querySelector(':focus-visible');
+      if (over || pinned || (focused && !(focused.type === 'search' && ++still >= 10))) wake(false);
       else doc.body.classList.add('quiet');
     }, FADE_MS);
   }
-  for (const panel of panels) {
-    panel.addEventListener('pointerenter', () => { over = true; });
-    panel.addEventListener('pointerleave', () => { over = false; });
+  for (const area of areas) {
+    area.addEventListener('pointerenter', () => { over = true; });
+    area.addEventListener('pointerleave', () => { over = false; });
   }
   doc.documentElement.addEventListener('pointerleave', () => { over = false; });
-  for (const type of ['pointermove', 'pointerdown', 'keydown']) doc.addEventListener(type, wake);
+  for (const type of ['pointermove', 'pointerdown', 'keydown']) doc.addEventListener(type, () => wake());
   wake();
 
+  panels.add('settings', $('gear'), $('settings'));
   $('fullscreen').onclick = () => {
     const change = doc.fullscreenElement ? doc.exitFullscreen() : doc.documentElement.requestFullscreen();
     change.catch(() => say('Full screen was blocked. Try pressing F11'));
   };
   doc.addEventListener('fullscreenchange', () => {
-    $('fullscreen').textContent = doc.fullscreenElement ? 'Exit full screen' : 'Full screen';
+    if (doc.fullscreenElement) label($('fullscreen'), 'Exit full screen', { icon: 'shrink' });
+    else label($('fullscreen'), 'Full screen', { icon: 'expand' });
   });
   $('clear').onclick = onClear;
 
-  const toggles = [...bar.querySelectorAll('[data-toggle]')];
+  const toggles = [...top.querySelectorAll('[data-toggle]')];
   for (const button of toggles) {
     button.onclick = () => settings.set(button.dataset.toggle, !settings.values[button.dataset.toggle]);
   }
-  for (const slider of bar.querySelectorAll('[data-range]')) {
+  const sliders = [...top.querySelectorAll('[data-range]')];
+  for (const slider of sliders) {
     slider.value = settings.values[slider.dataset.range];
     slider.oninput = () => settings.set(slider.dataset.range, Number(slider.value));
   }
@@ -62,7 +68,10 @@ export function createControls({ settings, onClear, say, doc = document }) {
   doc.addEventListener('visibilitychange', updateWakeLock);
 
   return {
+    /** Keep the bar on screen, or let it fade again. */
+    pin(value) { pinned = value; if (value) wake(); },
     refresh() {
+      for (const s of sliders) s.style.setProperty('--fill', `${s.value}%`);
       for (const b of toggles) b.setAttribute('aria-pressed', settings.values[b.dataset.toggle]);
       updateWakeLock();
     },
