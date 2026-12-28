@@ -6,6 +6,8 @@ import { readFile, realpath } from 'node:fs/promises';
 import { extname, join, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+const JSON_TYPE = 'application/json; charset=utf-8';
+const NO_STORE = { 'Cache-Control': 'no-store' };
 const HOST = '127.0.0.1';
 const PORT = 8000;
 const PUBLIC = fileURLToPath(new URL('./public', import.meta.url));
@@ -18,6 +20,8 @@ const TYPES = {
   '.png': 'image/png',
 };
 
+const PLAYER_URL = 'https://api.spotify.com/v1/me/player?additional_types=track,episode';
+
 const HEADERS = {
   'X-Vinyl-Room': '1',
   'Cache-Control': 'no-cache',
@@ -26,7 +30,7 @@ const HEADERS = {
   'Content-Security-Policy': [
     "default-src 'self'",
     "img-src 'self' data: https://*.scdn.co https://*.spotifycdn.com",
-    "connect-src 'self' https://api.spotify.com https://accounts.spotify.com",
+    "connect-src 'self' https://accounts.spotify.com",
     "style-src 'self' 'unsafe-inline'",
     "object-src 'none'",
     "base-uri 'none'",
@@ -35,10 +39,31 @@ const HEADERS = {
   ].join('; '),
 };
 
-export function makeServer(port = PORT) {
+// The Client ID from config.json, or '' if it hasn't been filled in yet.
+async function readClientId() {
+  try {
+    const text = await readFile(new URL('./config.json', import.meta.url), 'utf8');
+    const id = String(JSON.parse(text.replace(/^\uFEFF/, '')).clientId ?? '').trim();
+    return /^[0-9a-z]{20,64}$/i.test(id) ? id : '';
+  } catch {
+    return '';
+  }
+}
+
+// Passes one read-only question on to Spotify. Web pages may not be allowed to
+// read Spotify's Retry-After header, but this server is. Nothing is kept or logged.
+async function askSpotify(authorization, spotify) {
+  const res = await spotify(PLAYER_URL, {
+    headers: { Authorization: authorization },
+    signal: AbortSignal.timeout(10_000),
+  });
+  return { status: res.status, body: await res.text(), retryAfter: res.headers.get('Retry-After') };
+}
+
+export function makeServer({ port = PORT, spotify = fetch, clientId = readClientId } = {}) {
   const server = createServer(async (req, res) => {
-    const reply = (status, body, type = 'text/plain; charset=utf-8') => {
-      res.writeHead(status, { ...HEADERS, 'Content-Type': type });
+    const reply = (status, body, type = 'text/plain; charset=utf-8', extra = {}) => {
+      res.writeHead(status, { ...HEADERS, 'Content-Type': type, ...extra });
       res.end(req.method === 'HEAD' ? undefined : body);
     };
 
@@ -49,7 +74,21 @@ export function makeServer(port = PORT) {
 
     try {
       let path = decodeURIComponent(req.url.split('?')[0]);
-      if (path === '/') path = '/index.html';
+      if (path === '/app-config') {
+        return reply(200, JSON.stringify({ clientId: await clientId() }), JSON_TYPE, NO_STORE);
+      }
+      if (path === '/api/player') {
+        const { authorization } = req.headers;
+        if (!/^Bearer [\w.~+/=-]+$/.test(authorization ?? '')) return reply(401, '{}', JSON_TYPE);
+        try {
+          const answer = await askSpotify(authorization, spotify);
+          const extra = answer.retryAfter ? { ...NO_STORE, 'Retry-After': answer.retryAfter } : NO_STORE;
+          return reply(answer.status, answer.body, JSON_TYPE, extra);
+        } catch {
+          return reply(502, '{}', JSON_TYPE, NO_STORE); // no internet, or Spotify didn't answer
+        }
+      }
+      if (path === '/' || path === '/callback') path = '/index.html';
       const type = TYPES[extname(path).toLowerCase()];
       if (!type || path.includes('\0')) return reply(404, 'Not found');
       const file = await realpath(join(PUBLIC, path));
