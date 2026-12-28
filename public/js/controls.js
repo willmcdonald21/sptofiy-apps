@@ -1,14 +1,22 @@
-// The hidden control bar: appears when the mouse moves, fades after 3 seconds.
+// The control bar: hidden until the mouse nears the top, then fades after 3 seconds.
 
 import { label } from './label.js';
 
 const FADE_MS = 3000;
+const NEAR_TOP = .2; // the part of the screen that brings up the bar
+
+/** Should this movement, tap or key show the controls? */
+export function wantsControls(event, { height, panelOpen }) {
+  if (event.type === 'keydown' || event.pointerType === 'touch' || panelOpen) return true;
+  return event.clientY <= height * NEAR_TOP;
+}
 
 export function createControls({ settings, panels, onClear, say, doc = document }) {
   const $ = (id) => doc.getElementById(id);
   const top = $('top');
   const areas = [$('controls'), ...top.querySelectorAll('.panel')];
   let fade = 0;
+  let rest = 0;
   let over = false;
   let pinned = false; // stay, for example until Spotify is connected
   let still = 0; // times the bar stayed only because of the keyboard focus
@@ -25,13 +33,21 @@ export function createControls({ settings, panels, onClear, say, doc = document 
       else doc.body.classList.add('quiet');
     }, FADE_MS);
   }
+  // The pointer itself hides after the same time, wherever it is.
+  function stir(event) {
+    doc.body.classList.remove('still');
+    clearTimeout(rest);
+    rest = setTimeout(() => doc.body.classList.add('still'), FADE_MS);
+    if (!event || wantsControls(event, { height: innerHeight, panelOpen: panels.open })) wake();
+  }
   for (const area of areas) {
     area.addEventListener('pointerenter', () => { over = true; });
     area.addEventListener('pointerleave', () => { over = false; });
   }
   doc.documentElement.addEventListener('pointerleave', () => { over = false; });
-  for (const type of ['pointermove', 'pointerdown', 'keydown']) doc.addEventListener(type, () => wake());
-  wake();
+  for (const type of ['pointermove', 'pointerdown', 'keydown']) doc.addEventListener(type, stir);
+  $('handle').onclick = () => wake();
+  stir();
 
   panels.add('settings', $('gear'), $('settings'));
   $('fullscreen').onclick = () => {

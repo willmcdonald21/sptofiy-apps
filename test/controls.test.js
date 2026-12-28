@@ -1,7 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { wantsControls } from '../public/js/controls.js';
 import { label } from '../public/js/label.js';
 import { createPanels } from '../public/js/panels.js';
+
+test('only the top of the screen brings up the controls', () => {
+  const at = (clientY, more = {}) => ({ type: 'pointermove', pointerType: 'mouse', clientY, ...more });
+  const room = { height: 1000, panelOpen: null };
+  assert.deepEqual([0, 200, 201, 900].map((y) => wantsControls(at(y), room)), [true, true, false, false]);
+  assert.equal(wantsControls(at(900), { ...room, panelOpen: 'decorate' }), true);
+  assert.equal(wantsControls(at(900, { pointerType: 'touch' }), room), true);
+  assert.equal(wantsControls({ type: 'keydown' }, room), true);
+});
 
 test('a button gets its icon, spoken name and tooltip together', () => {
   const span = {}; const use = { setAttribute(name, value) { this[name] = value; } }; const classes = {};

@@ -9,7 +9,7 @@
 html, body { margin: 0; height: 100%; overflow: clip; background: #17111d; }
 body { position: relative; contain: paint; }
 body { font: 16px/1.3 "Segoe UI", system-ui, sans-serif; color: var(--cream); }
-body.quiet { cursor: none; }
+body.still { cursor: none; }
 
 /* The scene is drawn at 1600x900 and scaled to the screen by scene.js. Artwork
    runs far past the edges, so wider screens simply see more of the room. */
@@ -230,6 +230,14 @@ input[type=range]::-moz-range-thumb { width: 13px; height: 13px; border: 0; bord
   opacity: 0; transition: opacity .35s; pointer-events: none;
 }
 #message.show { opacity: 1; }
+
+/* A faint sign of where the controls are, seen only while the mouse is moving. */
+#handle {
+  position: fixed; top: 0; left: 50%; width: 120px; height: 24px; margin-left: -60px; padding: 0; border: 0; background: none; cursor: pointer;
+  opacity: 0; visibility: hidden; transition: opacity .35s, visibility .35s;
+}
+#handle::before { content: ""; display: block; width: 44px; height: 4px; margin: 0 auto; border-radius: 2px; background: #f0e8de; box-shadow: 0 1px 5px rgba(10,4,8,.8); }
+.quiet:not(.still) #handle { opacity: .65; visibility: visible; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
