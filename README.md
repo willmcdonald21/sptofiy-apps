@@ -58,6 +58,20 @@ A new album joins the pile after it has played for 3 seconds, so expect its
 cover about 3 to 8 seconds after it starts. **Clear pile** keeps the album
 that's playing now.
 
+## Decorate the room
+
+Move the mouse and click **Decorate**.
+
+- **Walls, curtains, wood, mug:** pick a color. All of them suit the lamplight.
+- **Right wall:** a bookcase with your pictures standing on its shelf (**Both**),
+  **Pictures only** or **Bookshelf only**.
+- **Big picture, small picture:** choose a photo from your computer (JPG, PNG or
+  WebP). Wide photos get a wide frame, and edges that don't fit are trimmed.
+- **Reset room** brings back the original look.
+
+The room repaints itself in a few seconds, for both lamp on and lamp off. Your
+photos stay in this browser on your computer and are never uploaded.
+
 To see the demo, open http://127.0.0.1:8000/?demo=1
 
 ## Fixing problems
@@ -97,7 +111,7 @@ Made for private, personal use:
 
 - `node --test` runs the automated tests.
 - `node tools/paint-room.mjs` repaints the room after a change to
-  `tools/art/paint.js`. The painting is made entirely from code.
+  `public/js/paint.js`. The painting is made entirely from code.
 - `node tools/soak.mjs memory` and `node tools/soak.mjs cpu` check long runs.
 - `node tools/screenshot.mjs` checks everything in a real browser, using a
   pretend Spotify, and saves pictures in `screenshots/`.
