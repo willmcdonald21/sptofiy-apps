@@ -1,6 +1,7 @@
 // Developer check, in a real browser. At the same time it:
 //  - presses every demo button once and confirms the label matches the top cover
 //  - logs in to a pretend Spotify and plays three albums
+//  - plays sound here with a pretend player, and stops it again
 //  - presses every playback button, and adds a song to the queue
 //  - checks keep awake, saved settings and reduced motion
 //  - decorates the room, with test photos, and checks it is remembered
@@ -267,6 +268,13 @@ async function pretendWeb({ send, intercept }) {
     } else if (to.pathname === '/api/token') {
       answer(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
         '{"access_token":"pretend","refresh_token":"pretend2","expires_in":3600}');
+    } else if (to.hostname === 'sdk.scdn.co') {
+      // A pretend player that does what the real one promises, without any music.
+      answer(200, { 'Content-Type': 'text/javascript' }, `window.players = [];
+        window.Spotify = { Player: class { constructor(o) { this.name = o.name; this.on = {}; this.o = o; players.push(this); }
+          addListener(e, f) { this.on[e] = f; } activateElement() { this.active = navigator.userActivation.hasBeenActive; } disconnect() { this.closed = true; }
+          async connect() { this.o.getOAuthToken((t) => { this.token = t; this.on.ready({ device_id: 'pretenddevice12345' }); }); return true; } } };
+        window.onSpotifyWebPlaybackSDKReady();`);
     } else {
       answer(200, { 'Content-Type': 'image/svg+xml' }, readFileSync(join(covers640, `${to.pathname.split('/').pop()}.svg`), 'utf8'));
     }
@@ -382,7 +390,48 @@ async function playbackControls(tools) {
   }
 }
 
-const results = await Promise.allSettled([run('1920x1080', buttons), run('1920x1080', moreButtons), run('2560x1440', pretendSpotify), run('1920x1080', playbackControls), run('1920x1080', settingsAndMotion), run('2560x1440', decorateWall), run('2560x1440', decorateColors), run('1920x1080', decorateForest), ...sizes.map((s) => run(s, looks))]);
+// "Play sound here", with a pretend Spotify player.
+async function soundHere(tools) {
+  const { send, js, click, shot, until, size, move } = tools;
+  const fail = (text) => problems.push(`${size} sound: ${text}`);
+  const sent = [];
+  const own = makeServer({
+    clientId: async () => 'pretendclientid12345',
+    spotify: async (address, { method, body }) => {
+      if (method === 'GET') return new Response(JSON.stringify(pretendSong(0, 'Song 0')));
+      sent.push(`${method} ${new URL(address).pathname} ${body}`);
+      return new Response(null, { status: 204 });
+    },
+  });
+  await new Promise((ok) => { own.listen(0, '127.0.0.1', ok); });
+  const home = `http://127.0.0.1:${own.address().port}/`;
+  await pretendWeb(tools);
+  const label = (text) => until(`document.querySelector('#sound').textContent === '${text}' && !document.querySelector('#sound').hidden`);
+  try {
+    // A login from the normal version keeps its buttons, and offers sound as an extra.
+    await send('Page.navigate', { url: `${home}icon.svg` }); await sleep(500);
+    await js(`localStorage.setItem('vinylroom.tokens', JSON.stringify({ access: 'old', refresh: 'old', expiresAt: Date.now() + 3600000, scope: 'user-read-playback-state user-modify-playback-state' }))`);
+    await send('Page.navigate', { url: home }); await label('Allow sound here');
+    if (await js(`document.querySelector('#next').hidden`)) fail('the normal buttons are missing');
+    await click('#sound'); await label('Play sound here');
+    if (await js(`'Spotify' in window || !!document.querySelector('script[src*=scdn]')`)) fail('the player was loaded before the click');
+    await js(`document.querySelector('#sound').click()`, true); await label('Stop sound here');
+    await until(`document.querySelector('#message').textContent.startsWith('Sound now plays')`);
+    if (sent.join() !== 'PUT /v1/me/player {"device_ids":["pretenddevice12345"]}') fail(`sent ${sent.join()}`);
+    if (!await js(`players.length === 1 && players[0].token === 'pretend' && players[0].active`)) fail('the player was not started properly');
+    await move(300); await sleep(700); await shot('19-sound-here');
+    await click('#sound'); await label('Play sound here');
+    await click('#sound'); await label('Stop sound here');
+    if (!await js('players.length === 2 && players[0].closed && !players[1].closed')) fail('stopping or restarting left a player behind');
+    await click('#connect'); await until(`players[1].closed && document.querySelector('#remote').hidden`);
+    console.log(`done ${size} sound here`);
+  } finally {
+    own.closeAllConnections();
+    own.close();
+  }
+}
+
+const results = await Promise.allSettled([run('1920x1080', buttons), run('1920x1080', moreButtons), run('2560x1440', pretendSpotify), run('1920x1080', playbackControls), run('1920x1080', soundHere), run('1920x1080', settingsAndMotion), run('2560x1440', decorateWall), run('2560x1440', decorateColors), run('1920x1080', decorateForest), ...sizes.map((s) => run(s, looks))]);
 for (const r of results) if (r.status === 'rejected') problems.push(String(r.reason));
 server.close();
 console.log(problems.length ? `\nPROBLEMS\n${problems.join('\n')}` : '\nAll checks passed');
