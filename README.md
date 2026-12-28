@@ -96,5 +96,8 @@ Made for private, personal use:
 ## For developers
 
 - `node --test` runs the automated tests.
+- `node tools/paint-room.mjs` repaints the room after a change to
+  `tools/art/paint.js`. The painting is made entirely from code.
+- `node tools/soak.mjs memory` and `node tools/soak.mjs cpu` check long runs.
 - `node tools/screenshot.mjs` checks everything in a real browser, using a
   pretend Spotify, and saves pictures in `screenshots/`.
