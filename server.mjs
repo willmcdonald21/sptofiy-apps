@@ -38,18 +38,25 @@ function spotifyRequest(method, path, query) {
     return /^spotify:(track|episode):[0-9A-Za-z]{10,40}$/.test(uri)
       ? { url: `${API}/me/player/queue?${new URLSearchParams({ uri })}`, method } : null;
   }
+  if (method === 'POST' && path === '/api/device') {
+    const id = query.get('id') ?? '';
+    return /^[0-9A-Za-z]{10,64}$/.test(id) ? { url: `${API}/me/player`, method: 'PUT', body: { device_ids: [id] } } : null;
+  }
   const command = path.match(/^\/api\/control\/(\w+)$/)?.[1];
   if (method === 'POST' && Object.hasOwn(COMMANDS, command ?? '')) return { url: `${API}/me/player/${command}`, method: COMMANDS[command] };
   return null;
 }
 
 const HEADERS = {
-  'X-Vinyl-Room': '1',
+  'X-Vinyl-Room': 'tv-trial', // start.bat uses this to tell the two versions apart
   'Cache-Control': 'no-cache',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'Content-Security-Policy': [
     "default-src 'self'",
+    // Spotify's player, loaded only after you click "Play sound here"
+    "script-src 'self' https://sdk.scdn.co",
+    "frame-src https://sdk.scdn.co",
     "img-src 'self' data: https://*.scdn.co https://*.spotifycdn.com",
     "connect-src 'self' https://accounts.spotify.com",
     "style-src 'self' 'unsafe-inline'",
@@ -73,10 +80,11 @@ async function readClientId() {
 
 // Passes one question or command on to Spotify. Web pages may not be allowed to
 // read Spotify's Retry-After header, but this server is. Nothing is kept or logged.
-async function askSpotify({ url, method }, authorization, spotify) {
+async function askSpotify({ url, method, body }, authorization, spotify) {
   const res = await spotify(url, {
     method,
-    headers: { Authorization: authorization },
+    headers: { Authorization: authorization, ...(body && { 'Content-Type': JSON_TYPE }) },
+    body: body && JSON.stringify(body),
     signal: AbortSignal.timeout(10_000),
   });
   return { status: res.status, body: await res.text(), retryAfter: res.headers.get('Retry-After') };
@@ -135,7 +143,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exitCode = 1;
   });
   server.listen(PORT, HOST, () => {
-    console.log(`\n  Vinyl Room is running at http://${HOST}:${PORT}`);
+    console.log(`\n  Vinyl Room (TV trial) is running at http://${HOST}:${PORT}`);
     console.log('  Keep this window open. Close it to stop Vinyl Room.\n');
   });
 }

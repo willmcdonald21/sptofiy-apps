@@ -36,10 +36,10 @@ function setup(replies = []) {
   return { auth, storage, session, sent, clock, login, saved };
 }
 
-test('login asks only to see and control playback, with PKCE and never a secret', async () => {
+test('login asks only for playback and what the player needs, with PKCE and never a secret', async () => {
   const { auth, sent, login, saved } = setup([granted(1, { refresh_token: 'r1' })]);
   const q = (await login()).searchParams;
-  assert.equal(q.get('scope'), 'user-read-playback-state user-modify-playback-state');
+  assert.equal(q.get('scope'), 'user-read-playback-state user-modify-playback-state streaming user-read-email user-read-private');
   assert.equal(q.get('redirect_uri'), 'http://127.0.0.1:8000/callback');
   assert.equal(q.get('code_challenge_method'), 'S256');
   const [req] = sent;
@@ -63,6 +63,14 @@ test('an older login stays connected but cannot control playback until renewed',
   clock.now += 3600_000;
   await auth.getToken();
   assert.equal(auth.canControl, true);
+});
+
+test('a login from the normal version works, but must be renewed for sound', async () => {
+  const { auth, storage, login } = setup([granted(1, { refresh_token: 'r' })]);
+  storage.setItem('vinylroom.tokens', JSON.stringify({ access: 'a', refresh: 'r', expiresAt: 9e12, scope: 'user-read-playback-state user-modify-playback-state' }));
+  assert.deepEqual([auth.canControl, auth.canStream], [true, false]);
+  await login();
+  assert.deepEqual([auth.canControl, auth.canStream], [true, true]);
 });
 
 test('a wrong, missing or reused state is refused', async () => {

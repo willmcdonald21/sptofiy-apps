@@ -7,7 +7,7 @@ const TOKEN = 'secret-token';
 let answer;
 const asked = [];
 const spotify = async (url, options) => {
-  asked.push({ url, method: options.method, auth: options.headers.Authorization });
+  asked.push({ url, method: options.method, body: options.body, auth: options.headers.Authorization });
   if (answer instanceof Error) throw answer;
   return answer;
 };
@@ -34,7 +34,9 @@ test('serves the page', async () => {
   const res = await get('/?demo=1');
   assert.equal(res.status, 200);
   assert.match(res.body, /Vinyl Room/);
-  assert.match(res.headers['content-security-policy'], /default-src 'self'/);
+  const rules = res.headers['content-security-policy'];
+  assert.match(rules, /default-src 'self'/);
+  assert.match(rules, /script-src 'self' https:\/\/sdk\.scdn\.co;/); // only Spotify's player
 });
 
 test('never serves files outside public', async () => {
@@ -82,8 +84,11 @@ test('passes on only the known playback commands', async () => {
     assert.equal((await get(path, { method, headers })).status, 204, path);
     assert.deepEqual([asked.at(-1).method, asked.at(-1).url], [sent, root + url]);
   }
+  answer = new Response(null, { status: 204 });
+  assert.equal((await get('/api/device?id=c349add90ccf047f4e73', { method: 'POST', headers })).status, 204);
+  assert.deepEqual([asked.at(-1).method, asked.at(-1).url, asked.at(-1).body], ['PUT', `${root}/me/player`, '{"device_ids":["c349add90ccf047f4e73"]}']);
   const before = asked.length;
-  for (const [method, path] of [['GET', '/api/control/next'], ['POST', '/api/control/volume'], ['POST', '/api/control/constructor'],
+  for (const [method, path] of [['POST', '/api/device?id=short'], ['POST', '/api/device?id=c349add90ccf%22%5D047f4e73'], ['GET', '/api/device?id=c349add90ccf047f4e73'], ['GET', '/api/control/next'], ['POST', '/api/control/volume'], ['POST', '/api/control/constructor'],
     ['POST', '/api/queue?uri=https://evil.example'], ['POST', '/api/player'], ['GET', '/api/search?q='], ['GET', '/api/me']]) {
     assert.equal((await get(path, { method, headers })).status, 404, path);
   }

@@ -4,9 +4,10 @@ import { createDecor } from './decor.js';
 import { createDemo } from './demo.js';
 import { createPile } from './pile.js';
 import { createPlayback } from './playback.js';
-import { createRemote } from './remote.js';
+import { createRemote, createSender } from './remote.js';
 import { createRoom, loadImage } from './room.js';
 import { createScene } from './scene.js';
+import { createSound } from './sound.js';
 import { createSettings, readJson, writeJson } from './settings.js';
 
 const isDemo = new URLSearchParams(location.search).get('demo') === '1';
@@ -76,9 +77,11 @@ async function startSpotify() {
   // Spotify takes a moment to act on a button, so look twice.
   const lookSoon = () => [500, 2000].forEach((ms) => setTimeout(() => playback.nudge(), ms));
   const remote = createRemote({ auth, say, login, onChanged: lookSoon });
+  const sound = createSound({ auth, say, login, onChanged: lookSoon, send: createSender({ auth }), button: document.getElementById('sound') });
 
   function showDisconnected(text) {
     remote.refresh();
+    sound.refresh();
     button.textContent = 'Connect Spotify';
     room.update({ kind: 'none', playing: false });
     problem(text);
@@ -86,6 +89,7 @@ async function startSpotify() {
   function showConnected() {
     button.textContent = 'Disconnect Spotify';
     remote.refresh();
+    sound.refresh();
     problem(null);
     playback.start();
   }
