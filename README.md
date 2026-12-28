@@ -71,6 +71,25 @@ control whichever device is playing Spotify.
 Spotify doesn't let other apps remove or reorder songs, so do that in the
 Spotify app.
 
+## TV trial: play sound here
+
+This version can play the music itself, so casting its tab to a TV sends the
+picture and the sound together.
+
+1. Close the normal Vinyl Room window, then start this folder's `start.bat`.
+2. In Google Chrome, click **Allow sound here** and agree. You only do this once.
+3. Click **Play sound here**. Your music moves to a device called **Vinyl Room**.
+4. In Chrome's menu, choose **Cast, save, and share**, then **Cast**, and pick the TV.
+
+Choose songs in any Spotify app, but keep **Vinyl Room** as the device, not the
+TV. Click the button again after refreshing the page. Vinyl Room never asks
+Spotify for your email or account details, though Spotify's player requires the
+permission.
+
+**To stop using it:** close this window and start the normal Vinyl Room again.
+To take back the permission, remove Vinyl Room under **Manage apps** in your
+Spotify account, then connect again.
+
 ## Decorate the room
 
 Move the mouse and click **Decorate**.
