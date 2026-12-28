@@ -16,6 +16,11 @@ test('valid choices and photos are kept', () => {
   assert.equal(isStandard(decor), false);
 });
 
+test('a room saved before lampshade colors existed keeps the cream shade', () => {
+  assert.equal(cleanDecor({ wall: 'forest' }).shade, 'cream');
+  assert.equal(cleanDecor({ shade: 'sage' }).shade, 'sage');
+});
+
 test('the right wall can hold both, pictures or the bookshelf, and starts with both', () => {
   assert.equal(cleanDecor(null).rightWall, 'both');
   for (const key of ['both', 'pictures', 'bookshelf']) {

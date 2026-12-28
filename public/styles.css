@@ -146,7 +146,7 @@ a.cover:focus-visible { outline: 4px solid #ffd9a0; outline-offset: 4px; }
 }
 #decor[hidden] { display: none; }
 #decor .line { display: flex; align-items: center; gap: 9px; min-height: 36px; }
-#decor .line > span { width: 74px; }
+#decor .line > span { width: 80px; }
 #decor .swatch { width: 32px; height: 32px; padding: 0; border-radius: 50%; border: 2px solid rgba(255,235,210,.25); background: var(--swatch); }
 #decor .swatch:hover { border-color: rgba(255,235,210,.7); background: var(--swatch); }
 #decor .swatch[aria-pressed="true"] { border-color: #ffd9a0; box-shadow: 0 0 0 3px #e2a566; background: var(--swatch); }

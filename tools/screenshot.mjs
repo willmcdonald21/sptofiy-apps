@@ -226,18 +226,18 @@ async function decorateColors(tools) {
   const { js, until, click } = tools;
   const d = decorator(tools);
   await d.open();
-  await d.repaint(() => d.pick('wall-midnight', 'curtains-navy', 'wood-espresso', 'mug-plum')); await d.look('12-midnight');
+  await d.repaint(() => d.pick('wall-midnight', 'curtains-navy', 'wood-espresso', 'shade-dusk', 'mug-plum')); await d.look('12-midnight');
   await js(`window.rooms = 0; new MutationObserver(() => { window.rooms++; }).observe(document.querySelector('#lamp-on'), { attributes: true, attributeFilter: ['src'] })`);
-  await d.repaint(async () => { await d.pick('wall-mocha', 'wood-cherry'); await sleep(700); await d.pick('wall-terracotta', 'curtains-linen', 'wood-honey', 'mug-sage'); });
+  await d.repaint(async () => { await d.pick('wall-mocha', 'wood-cherry'); await sleep(700); await d.pick('wall-terracotta', 'curtains-linen', 'wood-honey', 'shade-rust', 'mug-sage'); });
   await d.look('13-terracotta');
   if (await js('window.rooms') !== 1) d.fail('an unfinished choice appeared');
-  await d.repaint(() => d.pick('wall-mocha', 'curtains-emerald', 'wood-cherry', 'mug-terracotta')); await d.look('14-mocha');
+  await d.repaint(() => d.pick('wall-mocha', 'curtains-emerald', 'wood-cherry', 'shade-rose', 'mug-terracotta')); await d.look('14-mocha');
   await d.lamp(0); await d.look('15-mocha-lamp-off');
 }
 async function decorateForest(tools) {
   const d = decorator(tools);
   await d.open();
-  await d.repaint(async () => { await d.pick('wall-forest', 'curtains-gold', 'wood-driftwood', 'mug-cream'); await d.photo(0, 700, 1000); await d.photoReady(0); await d.photo(1, 1200, 800); await d.photoReady(1); });
+  await d.repaint(async () => { await d.pick('wall-forest', 'curtains-gold', 'wood-driftwood', 'shade-sage', 'mug-cream'); await d.photo(0, 700, 1000); await d.photoReady(0); await d.photo(1, 1200, 800); await d.photoReady(1); });
   await d.look('16-forest'); await d.lamp(0); await d.look('17-forest-lamp-off');
 }
 

@@ -5,7 +5,7 @@ import { CHOICES, PAINT_VERSION, RIGHT_WALL, STANDARD } from './paint.js';
 
 const PHOTO_PX = 640; // plenty for a frame on the wall, and quick to load
 const SCALE = 1.6;    // one painted pixel per screen pixel at 2560x1440
-const LINES = { wall: 'Walls', curtains: 'Curtains', wood: 'Wood', mug: 'Mug' };
+const LINES = { wall: 'Walls', curtains: 'Curtains', wood: 'Wood', shade: 'Lampshade', mug: 'Mug' };
 const FRAMES = ['Big picture', 'Small picture'];
 
 /** Keep only choices that exist; anything else becomes the standard one. */
@@ -177,7 +177,7 @@ export async function createDecor({ say, problem, doc = document }) {
 
   // Two columns: colours on the left, furnishings on the right.
   const right = [wallLine, photoLine(0), photoLine(1), make('div', { className: 'line' }, reset)];
-  Object.keys(CHOICES).forEach((part, i) => panel.append(colorLine(part), right[i]));
+  Object.keys(CHOICES).forEach((part, i) => panel.append(colorLine(part), right[i] ?? ''));
   $('decorate').onclick = () => {
     panel.hidden = !panel.hidden;
     $('decorate').ariaExpanded = String(!panel.hidden);

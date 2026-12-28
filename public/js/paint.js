@@ -32,6 +32,13 @@ export const CHOICES = {
     cherry: { name: 'Cherry', swatch: '#8a3324', tint: [1.18, .74, .78] },
     driftwood: { name: 'Driftwood', swatch: '#857264', tint: [1.04, 1.4, 1.85] },
   },
+  shade: {
+    cream: { name: 'Cream', swatch: '#f0c98e', color: null },
+    rose: { name: 'Rose', swatch: '#c9647a', color: [226, 98, 112] },
+    sage: { name: 'Sage', swatch: '#84996a', color: [142, 166, 92] },
+    dusk: { name: 'Dusk blue', swatch: '#5f7fae', color: [98, 134, 190] },
+    rust: { name: 'Rust', swatch: '#b4502c', color: [214, 84, 36] },
+  },
   mug: {
     teal: { name: 'Teal', swatch: '#37697a', color: null },
     cream: { name: 'Cream', swatch: '#d8c3a4', color: [252, 208, 152], stripe: [158, 92, 58] },
@@ -41,7 +48,7 @@ export const CHOICES = {
   },
 };
 export const RIGHT_WALL = { both: 'Both', pictures: 'Pictures only', bookshelf: 'Bookshelf only' };
-export const STANDARD = { wall: 'plum', curtains: 'rose', wood: 'walnut', mug: 'teal', rightWall: 'both' };
+export const STANDARD = { wall: 'plum', curtains: 'rose', wood: 'walnut', shade: 'cream', mug: 'teal', rightWall: 'both' };
 
 export const AREA = { x: -800, y: -150, w: 3200, h: 1200 };
 const TABLE = 345;               // where the table meets the wall
@@ -509,26 +516,32 @@ export function paint({ scale, lit, decor = STANDARD, photos = [null, null] }) {
       linear(x - 26, 0, x + 26, 0, pick([[0, '#8a4e20'], [.3, '#dc9446'], [.52, '#ffdca6'], [.68, '#eea355'], [1, '#8f5424']], [[0, '#2c2734'], [.5, '#837890'], [1, '#322c3a']])));
     g.fillStyle = linear(0, 236, 0, 276, [[0, pick('rgba(255,244,200,.75)', 'rgba(0,0,0,.3)')], [1, 'rgba(255,220,150,0)']]); g.fillRect(x - 9, 236, 18, 40);
 
+    // Lit from inside, coloured cloth is palest by the bulb and deepest at the rim.
+    const cloth = choice('shade').color;
+    const deep = (k, on, off, a = 1) => (cloth ? css(tinted(cloth, pick([1, 1, 1], [.55, .56, .68])).map((v) => v * k), a) : pick(on, off));
+    const bulb = (t) => css(mix([255, 238, 204], cloth, t));
     const shade = `M${x - 58} 66Q${x} 58 ${x + 58} 66L${x + 109} 232Q${x} 254 ${x - 109} 232z`;
     if (lit) {
       g.save(); g.globalCompositeOperation = 'lighter';
       g.fillStyle = radial(x, 170, 330, [[0, 'rgba(255,170,80,.46)'], [.4, 'rgba(255,140,60,.18)'], [1, 'rgba(255,120,50,0)']]); g.fillRect(x - 340, -160, 680, 660);
       g.restore();
     }
-    shape(shade, pick(radial(x, 190, 170, [[0, '#fff1d2'], [.28, '#ffd993'], [.62, '#f9ab56'], [1, '#cb6c2c']]), linear(x - 109, 0, x + 109, 0, [[0, '#5c4a48'], [.5, '#97806f'], [1, '#64504c']])));
+    shape(shade, lit
+      ? radial(x, 190, 170, cloth ? [[0, bulb(.12)], [.28, bulb(.48)], [.62, bulb(.9)], [1, deep(.7)]] : [[0, '#fff1d2'], [.28, '#ffd993'], [.62, '#f9ab56'], [1, '#cb6c2c']])
+      : linear(x - 109, 0, x + 109, 0, [[0, deep(.62, '', '#5c4a48')], [.5, deep(1, '', '#97806f')], [1, deep(.66, '', '#64504c')]]));
     inside(shade, () => {
       for (let i = -9; i <= 9; i++) {
         const top = x + i * 6.4, low = x + i * 12.1;
-        line(`M${top} 60Q${(top + low) / 2} 150 ${low} 248`, pick('rgba(176,92,30,.3)', 'rgba(30,24,40,.35)'), 1.1);
+        line(`M${top} 60Q${(top + low) / 2} 150 ${low} 248`, deep(pick(.5, .3), 'rgba(176,92,30,.3)', 'rgba(30,24,40,.35)', .34), 1.1);
         line(`M${top + 1.5} 60Q${(top + low) / 2 + 2} 150 ${low + 2.4} 248`, pick('rgba(255,250,214,.32)', 'rgba(170,160,190,.14)'), 1);
       }
       const r = seeded(5);
-      for (let i = 0; i < 700; i++) { const a = x - 110 + r() * 220, b = 60 + r() * 190; g.globalAlpha = .05 + r() * .09; g.fillStyle = r() > .5 ? '#a05a20' : '#fff'; g.fillRect(a, b, 3 + r() * 8, .6); }
+      for (let i = 0; i < 700; i++) { const a = x - 110 + r() * 220, b = 60 + r() * 190; g.globalAlpha = .05 + r() * .09; g.fillStyle = r() > .5 ? deep(.5, '#a05a20', '#a05a20') : '#fff'; g.fillRect(a, b, 3 + r() * 8, .6); }
       g.globalAlpha = 1;
-      g.fillStyle = linear(0, 60, 0, 112, [[0, pick('rgba(150,70,20,.5)', 'rgba(20,14,30,.4)')], [1, 'rgba(150,70,20,0)']]); g.fillRect(x - 110, 55, 220, 60);
+      g.fillStyle = linear(0, 60, 0, 112, [[0, deep(pick(.45, .2), 'rgba(150,70,20,.5)', 'rgba(20,14,30,.4)', .45)], [1, deep(.45, 'rgba(150,70,20,0)', 'rgba(150,70,20,0)', 0)]]); g.fillRect(x - 110, 55, 220, 60);
     });
-    line(`M${x - 108} 231Q${x} 253 ${x + 108} 231`, pick('#b9692c', '#3a3345'), 4.5); line(`M${x - 107} 229Q${x} 251 ${x + 107} 229`, pick('#ffe9b0', '#8a8098'), 1.4);
-    ellipse(x, 65, 58, 7.5, pick('#c97d36', '#40394c')); ellipse(x, 65.5, 53, 5.4, pick('#fff0bd', '#241f2e'));
+    line(`M${x - 108} 231Q${x} 253 ${x + 108} 231`, deep(.58, '#b9692c', '#3a3345'), 4.5); line(`M${x - 107} 229Q${x} 251 ${x + 107} 229`, pick('#ffe9b0', '#8a8098'), 1.4);
+    ellipse(x, 65, 58, 7.5, deep(.66, '#c97d36', '#40394c')); ellipse(x, 65.5, 53, 5.4, pick('#fff0bd', '#241f2e'));
     line(`M${x + 38} 246V282`, pick('#e2a860', '#6a6078'), 1.3); ellipse(x + 38, 286, 4, 5, pick('#ffd48c', '#7d7390'));
   }
 

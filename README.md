@@ -62,7 +62,7 @@ that's playing now.
 
 Move the mouse and click **Decorate**.
 
-- **Walls, curtains, wood, mug:** pick a color. All of them suit the lamplight.
+- **Walls, curtains, wood, lampshade, mug:** pick a color. All of them suit the lamplight.
 - **Right wall:** a bookcase with your pictures standing on its shelf (**Both**),
   **Pictures only** or **Bookshelf only**.
 - **Big picture, small picture:** choose a photo from your computer (JPG, PNG or
