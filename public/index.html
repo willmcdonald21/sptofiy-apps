@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vinyl Room</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main id="stage" aria-label="A cozy room with a record player">
+    <div id="back" class="layer"></div>
+    <canvas id="rain" aria-hidden="true"></canvas>
+    <div id="front" class="layer"></div>
+    <div id="steam" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div id="shade" class="light"></div>
+    <div id="glow" class="light"></div>
+
+    <div id="player">
+      <div class="floor-shadow"></div>
+      <div class="plinth-front"></div>
+      <div class="plane">
+        <div class="plinth"></div>
+        <div class="platter"></div>
+        <div id="record">
+          <div class="label"><img id="label-art" alt="" hidden></div>
+        </div>
+        <div class="sheen"></div>
+        <div class="spindle"></div>
+        <div id="arm"></div>
+      </div>
+    </div>
+
+    <div id="pile"></div>
+
+    <div id="caption"><span id="song"></span><span id="artist"></span></div>
+  </main>
+  <div id="dim" aria-hidden="true"></div>
+
+  <div id="message" role="status"></div>
+
+  <nav id="controls" aria-label="Controls">
+    <div class="row" id="demo-controls" hidden>
+      <span class="tag">Demo</span>
+      <button id="demo-song">Next song</button>
+      <button id="demo-album">New album</button>
+      <button id="demo-return">Return to an old album</button>
+      <button id="demo-pause">Pause</button>
+    </div>
+    <div class="row">
+      <button id="fullscreen">Full screen</button>
+      <button id="connect" disabled title="Coming in the next phase">Connect Spotify</button>
+      <button id="clear">Clear pile</button>
+      <button data-toggle="sideBySide">Side by side</button>
+      <button data-toggle="plainLabel">Plain label</button>
+      <button data-toggle="showSong">Song title</button>
+      <button data-toggle="keepAwake">Keep screen awake</button>
+      <label>Rain <input type="range" min="0" max="100" data-range="rain"></label>
+      <label>Lamp <input type="range" min="0" max="100" data-range="lamp"></label>
+    </div>
+  </nav>
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>
