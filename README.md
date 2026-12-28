@@ -43,7 +43,7 @@ This is free, and tells Spotify that Vinyl Room is yours.
 4. Save the file and refresh the Vinyl Room page.
 
 ### 5. Connect
-Move the mouse, click **Connect Spotify**, and agree. Vinyl Room asks to see what
+Click **Connect Spotify** at the top, and agree. Vinyl Room asks to see what
 is playing, control playback and play music in the browser. Spotify's page also
 lists your email and account details, because its player requires them; Vinyl
 Room never requests, shows or saves them. It can't see or change your playlists
@@ -56,9 +56,12 @@ once.
 
 - **Start:** double-click `start.bat`.
 - **Stop:** close the black "Vinyl Room" window.
-- **Second monitor:** drag the browser window there, move the mouse, and click
-  **Full screen** (or press F11). Press Esc or F11 to leave.
-- **Controls:** move the mouse to show them. They fade after 3 seconds.
+- **Second monitor:** drag the browser window there and click the **Full screen**
+  corners in the control bar (or press F11). Press Esc or F11 to leave.
+- **Controls:** move the mouse to the top of the screen. They fade after 3 seconds.
+  Point at an icon to see its name.
+- **Settings** (the gear): decorate, side by side, plain label, song title, clear
+  the pile, and disconnect Spotify. Close a menu with Esc or by clicking the room.
 
 A new album joins the pile after it has played for 3 seconds, so expect its
 cover about 3 to 8 seconds after it starts. **Clear pile** keeps the album
@@ -66,7 +69,7 @@ that's playing now.
 
 ## Control the music
 
-Move the mouse to show **Previous**, **Pause**, **Next** and **Up next**. These
+Move the mouse to the top for **Previous**, **Pause**, **Next** and **Up next**. These
 control whichever device is playing Spotify.
 
 **Up next** lists the coming songs. To add one, search for it and click **Add**.
@@ -78,7 +81,7 @@ Spotify app.
 Vinyl Room can play the music itself, so casting its tab to a TV sends the
 picture and the sound together.
 
-1. In Google Chrome, move the mouse, click **Allow sound here** and agree. You only do this
+1. In Google Chrome, move the mouse to the top, click **Allow sound here** and agree. You only do this
    once. If the button already says **Play sound here**, skip this step.
 2. Click **Play sound here**. Your music moves to a device called **Vinyl Room**.
 3. In Chrome's menu, choose **Cast, save, and share**, then **Cast**, and pick the TV.
@@ -88,16 +91,16 @@ TV. Click the button again after refreshing the page. Vinyl Room never asks
 Spotify for your email or account details, though Spotify's player requires the
 permission.
 
-**To stop using it:** click **Stop sound here**. To take back the permission, remove Vinyl Room under **Manage apps** in your
+**To stop using it:** click the amber speaker (**Stop sound here**). To take back the permission, remove Vinyl Room under **Manage apps** in your
 Spotify account, then connect again.
 
 ## Decorate the room
 
-Move the mouse and click **Decorate**.
+Move the mouse to the top, click the gear, then **Decorate the room**.
 
 - **Walls, curtains, wood, lampshade, mug:** pick a color. All of them suit the lamplight.
 - **Back wall:** a **Rainy window**, a **Snowy window** or a **Fireplace**. The slider
-  next to **Lamp** changes to match: how much rain or snow falls, or how high the
+  next to the lamp changes to match: how much rain or snow falls, or how high the
   fire burns. The curtains are put away while the fireplace is up.
 - **Right wall:** a bookcase with your pictures standing on its shelf (**Both**),
   **Pictures only** or **Bookshelf only**.
