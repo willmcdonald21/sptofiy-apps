@@ -29,7 +29,7 @@ function apply(values) {
 }
 apply(settings.values);
 
-createDecor({ say, problem });
+createDecor({ say, problem, onView: scene.setView });
 
 if (isDemo) {
   createDemo({ room, pile, say });

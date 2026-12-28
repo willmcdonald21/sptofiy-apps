@@ -5,7 +5,9 @@ export const DEFAULTS = {
   plainLabel: false,
   showSong: true,
   keepAwake: false,
+  // how much rain or snow; each is remembered separately
   rain: 60,
+  snow: 60,
   lamp: 75,
 };
 

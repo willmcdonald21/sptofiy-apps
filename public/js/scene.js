@@ -1,7 +1,7 @@
 // Draws what it is told: the room, the record player and the covers.
 
 import { armArt } from './art.js';
-import { createRain } from './rain.js';
+import { createView } from './view.js';
 
 const TURN_MS = 4800;   // one calm turn of the record
 const EASE_MS = 1800;   // time to start or stop spinning
@@ -13,7 +13,7 @@ export function createScene(doc = document) {
   const stage = $('stage');
   $('arm').innerHTML = armArt();
 
-  const rain = createRain($('rain'));
+  const view = createView($('view'));
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const spin = $('record').animate(
     [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }],
@@ -32,7 +32,7 @@ export function createScene(doc = document) {
     stage.style.setProperty('--scale', scale);
     // Spotify's logo must never be shown smaller than 70 pixels wide.
     stage.style.setProperty('--logo', `${Math.max(100, 72 / scale)}px`);
-    rain.resize(scale);
+    view.resize(scale);
   }
 
   function setSpeed(value) {
@@ -46,7 +46,7 @@ export function createScene(doc = document) {
     cancelAnimationFrame(easing);
     const awake = !doc.hidden;
     body.classList.toggle('asleep', !awake);
-    rain.setMoving(awake && !calm.matches);
+    view.setMoving(awake && !calm.matches);
     const target = playing && !calm.matches ? 1 : 0;
     if (!awake) { spin.pause(); return; }
     if (calm.matches || speed === target) { setSpeed(target); return; }
@@ -138,8 +138,10 @@ export function createScene(doc = document) {
       body.classList.toggle('side-by-side', s.sideBySide);
       body.classList.toggle('no-song', !s.showSong);
       doc.documentElement.style.setProperty('--lamp', s.lamp / 100);
-      rain.setAmount(s.rain / 100);
+      view.setAmounts({ rain: s.rain / 100, snow: s.snow / 100 });
     },
+    /** 'rain' or 'snow', matching the painting now shown. */
+    setView(value) { body.dataset.view = value; view.show(value); },
   };
 }
 

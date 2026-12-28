@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanDecor, isStandard } from '../public/js/decor.js';
-import { CHOICES, RIGHT_WALL, STANDARD } from '../public/js/paint.js';
+import { BACK_WALL, CHOICES, RIGHT_WALL, STANDARD } from '../public/js/paint.js';
 
 test('nothing saved, or damaged data, gives the standard room', () => {
   for (const saved of [null, undefined, 'x', { wall: 'nope', photos: 'x', rightWall: 'yes' }, { mug: 'constructor', photos: [{}, 5] }]) {
@@ -27,6 +27,15 @@ test('the right wall can hold both, pictures or the bookshelf, and starts with b
     assert.ok(RIGHT_WALL[key]);
     assert.equal(cleanDecor({ rightWall: key }).rightWall, key);
     assert.equal(isStandard(cleanDecor({ rightWall: key })), key === 'both');
+  }
+});
+
+test('the back wall can be rain or snow, and starts with rain', () => {
+  assert.deepEqual(Object.keys(BACK_WALL), ['rain', 'snow']);
+  assert.equal(cleanDecor({ wall: 'forest', view: 'lava' }).view, 'rain'); // also rooms saved before this existed
+  for (const key of Object.keys(BACK_WALL)) {
+    assert.equal(cleanDecor({ view: key }).view, key);
+    assert.equal(isStandard(cleanDecor({ view: key })), key === 'rain');
   }
 });
 

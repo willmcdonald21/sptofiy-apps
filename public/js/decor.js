@@ -1,7 +1,7 @@
-// The Decorate panel: colours, the right wall, and your own pictures.
+// The Decorate panel: colours, the back and right walls, and your own pictures.
 // Choices, photos and the finished paintings stay in this browser.
 
-import { CHOICES, PAINT_VERSION, RIGHT_WALL, STANDARD } from './paint.js';
+import { BACK_WALL, CHOICES, PAINT_VERSION, RIGHT_WALL, STANDARD } from './paint.js';
 
 const PHOTO_PX = 640; // plenty for a frame on the wall, and quick to load
 const SCALE = 1.6;    // one painted pixel per screen pixel at 2560x1440
@@ -15,6 +15,7 @@ export function cleanDecor(saved) {
     if (Object.hasOwn(CHOICES[part], saved?.[part] ?? '')) decor[part] = saved[part];
   }
   if (Object.hasOwn(RIGHT_WALL, saved?.rightWall ?? '')) decor.rightWall = saved.rightWall;
+  if (Object.hasOwn(BACK_WALL, saved?.view ?? '')) decor.view = saved.view;
   if (Array.isArray(saved?.photos)) decor.photos = [0, 1].map((i) => (saved.photos[i] instanceof Blob ? saved.photos[i] : null));
   return decor;
 }
@@ -56,18 +57,18 @@ function paintInBackground(job) {
   return { done, cancel: () => worker.terminate() };
 }
 
-export async function createDecor({ say, problem, doc = document }) {
+export async function createDecor({ say, problem, onView, doc = document }) {
   const $ = (id) => doc.getElementById(id);
   const store = openStore();
   const panel = $('decor');
   let version = 0;
   let jobs = [];
 
-  async function show(off, on) {
+  async function show(off, on, view) {
     // Load both first, so the lamp-on and lamp-off rooms change together.
     const ready = async (src) => { const img = new Image(); img.src = src; await img.decode(); };
     await Promise.all([ready(off), ready(on)]);
-    return () => { $('lamp-off').src = off; $('lamp-on').src = on; };
+    return () => { $('lamp-off').src = off; $('lamp-on').src = on; onView(view); };
   }
 
   // Paint the room as chosen now. If another choice follows, only the last counts.
@@ -86,7 +87,7 @@ export async function createDecor({ say, problem, doc = document }) {
         jobs = [false, true].map((lit) => paintInBackground({ scale: SCALE, lit, decor: choices, photos }));
         [off, on] = await Promise.all(jobs.map((j) => j.done));
       }
-      const swap = await show(off, on);
+      const swap = await show(off, on, decor.view);
       if (mine !== version) return;
       swap();
       store.set('painting', isStandard(decor) ? null : { version: PAINT_VERSION, off, on });
@@ -145,7 +146,9 @@ export async function createDecor({ say, problem, doc = document }) {
       const button = make('button', { className: 'swatch', title: name, ariaLabel: `${LINES[part]}: ${name}`, onclick: () => change(part, key) });
       button.style.setProperty('--swatch', swatch);
       button.dataset.choice = `${part}-${key}`;
-      updates.push(() => { button.ariaPressed = String(decor[part] === key); });
+      updates.push(() => {
+        button.ariaPressed = String(decor[part] === key);
+      });
       line.append(button);
     }
     return line;
@@ -165,18 +168,21 @@ export async function createDecor({ say, problem, doc = document }) {
     });
     return make('div', { className: 'line' }, choose, remove, input);
   }
-  const wallLine = make('div', { className: 'line' }, make('span', { textContent: 'Right wall' }));
-  for (const [key, name] of Object.entries(RIGHT_WALL)) {
-    const button = make('button', { textContent: name, onclick: () => change('rightWall', key) });
-    button.dataset.choice = `right-${key}`;
-    updates.push(() => { button.ariaPressed = String(decor.rightWall === key); });
-    wallLine.append(button);
+  function wordLine(title, part, prefix, options) {
+    const line = make('div', { className: 'line' }, make('span', { textContent: title }));
+    for (const [key, name] of Object.entries(options)) {
+      const button = make('button', { textContent: name, onclick: () => change(part, key) });
+      button.dataset.choice = `${prefix}-${key}`;
+      updates.push(() => { button.ariaPressed = String(decor[part] === key); });
+      line.append(button);
+    }
+    return line;
   }
   const reset = make('button', { textContent: 'Reset room', onclick: () => { decor = cleanDecor(null); save(); } });
   updates.push(() => { reset.disabled = isStandard(decor); });
 
   // Two columns: colours on the left, furnishings on the right.
-  const right = [wallLine, photoLine(0), photoLine(1), make('div', { className: 'line' }, reset)];
+  const right = [wordLine('Back wall', 'view', 'view', BACK_WALL), wordLine('Right wall', 'rightWall', 'right', RIGHT_WALL), photoLine(0), photoLine(1), make('div', { className: 'line' }, reset)];
   Object.keys(CHOICES).forEach((part, i) => panel.append(colorLine(part), right[i] ?? ''));
   $('decorate').onclick = () => {
     panel.hidden = !panel.hidden;
@@ -189,8 +195,8 @@ export async function createDecor({ say, problem, doc = document }) {
   refresh();
   const saved = isStandard(decor) ? null : await store.get('painting');
   if (saved?.version === PAINT_VERSION && saved.off && saved.on) {
-    try { (await show(saved.off, saved.on))(); return; } catch { /* damaged: paint it again */ }
+    try { (await show(saved.off, saved.on, decor.view))(); return; } catch { /* damaged: paint it again */ }
   }
-  if (!isStandard(decor)) { $('lamp-off').src = '/room/lamp-off.webp'; $('lamp-on').src = '/room/lamp-on.webp'; }
+  if (!isStandard(decor)) { $('lamp-off').src = '/room/lamp-off.webp'; $('lamp-on').src = '/room/lamp-on.webp'; onView(STANDARD.view); }
   repaint(!isStandard(decor));
 }
