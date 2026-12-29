@@ -219,6 +219,7 @@ async function decorateWall(tools) {
   if (!await d.pressed('right-both')) d.fail('the room does not start with both');
   await click('#decorate');
   await d.repaint(async () => { await d.photo(0, 1200, 800); await d.photoReady(0); await d.photo(1, 700, 1000); await d.photoReady(1); });
+  await until("document.querySelectorAll('#decor .photo canvas').length === 2 && [...document.querySelectorAll('#decor .wall img')].every((i) => i.complete && i.naturalWidth)");
   await move(300); await sleep(700); await shot('8-panel');
   await click('#decorate'); await d.look('9-both-photos');
   await d.repaint(() => d.pick('right-bookshelf')); await d.look('10-bookshelf-only');

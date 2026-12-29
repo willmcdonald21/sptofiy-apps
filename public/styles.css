@@ -198,14 +198,50 @@ input[type=range]::-moz-range-thumb { width: 13px; height: 13px; border: 0; bord
 .switch[aria-pressed="true"] i { background: var(--amber); }
 .switch[aria-pressed="true"] i::before { transform: translateX(14px); background: #2b1d16; }
 
-#decor, #queue { display: grid; grid-template-columns: auto auto; gap: 8px 36px; }
-#decor .line { display: flex; align-items: center; gap: 6px; min-height: 40px; }
-#decor .line > span { width: 94px; white-space: nowrap; color: var(--faint); }
-#decor .line > button:not(.swatch) { height: 36px; }
-#decor .line > button[aria-pressed="true"]:not(.swatch) { background: rgba(217,161,94,.16); }
-#top .swatch { width: 28px; height: 28px; margin: 0 4px; padding: 0; border-radius: 50%; background: var(--swatch); box-shadow: inset 0 0 0 1px rgba(255,235,210,.22); transition: box-shadow .17s; }
-#top .swatch:hover:enabled { background: var(--swatch); box-shadow: inset 0 0 0 1px rgba(255,235,210,.22), 0 0 0 3px var(--glass), 0 0 0 4.5px rgba(240,232,222,.4); }
-#top .swatch[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--glass), 0 0 0 5px var(--amber); }
+/* Decorate: colours are small things on shelves, lit when chosen. The shelves
+   and frames are made of the wood you picked. */
+#queue { display: grid; gap: 8px 36px; }
+#decor { display: grid; grid-template-columns: auto auto; gap: 12px 34px; padding: 14px 22px 16px; }
+#decor svg { stroke: none; fill: currentColor; stroke-width: 1; }
+.shelves { display: grid; align-content: start; }
+.shelf { display: flex; align-items: flex-end; gap: 12px; }
+.shelf > span { width: 84px; padding-bottom: 9px; line-height: 1.2; white-space: nowrap; }
+.shelf small { display: block; font-size: 13px; color: var(--faint); }
+.things { /* one bookcase: dark inside, wood at the sides and along each shelf */
+  display: flex; padding: 6px 6px 7px; border: solid var(--wood); border-width: 0 5px;
+  background: linear-gradient(rgba(255,226,190,.4), transparent 1.5px) bottom / 100% 7px no-repeat,
+    linear-gradient(var(--wood), var(--wood)) bottom / 100% 7px no-repeat, linear-gradient(#1b0f0d, #38211a);
+}
+.shelf:first-child .things { border-top-width: 5px; border-radius: 4px 4px 0 0; }
+.shelf:last-child .things { border-radius: 0 0 4px 4px; box-shadow: 0 4px 9px rgba(10,4,8,.45); }
+#top .thing { position: relative; width: 46px; height: 43px; padding: 0 4px; border-radius: 10px 10px 0 0; display: grid; place-items: end center; }
+#top .thing svg { width: 37px; height: 37px; color: var(--swatch); overflow: visible; filter: drop-shadow(0 1px 1px rgba(10,4,8,.6)); }
+#top .thing:hover:enabled { background: radial-gradient(closest-side at 50% 70%, rgba(255,205,140,.18), transparent); }
+#top .thing[aria-pressed="true"] { background: radial-gradient(closest-side at 50% 65%, rgba(255,196,120,.5), rgba(255,180,100,.14) 70%, transparent); }
+/* The chosen one has a small light on the shelf's edge, like the player's. */
+.thing[aria-pressed="true"]::after { content: ""; position: absolute; left: 50%; bottom: -6px; width: 16px; height: 4px; margin-left: -8px; border-radius: 2px; background: #ffd08a; box-shadow: 0 0 7px 1px rgba(255,176,90,.85); }
+
+.hung { display: grid; gap: 10px; align-content: space-between; justify-items: start; }
+.walls { display: flex; align-items: flex-start; gap: 8px; }
+.walls > span { width: 74px; padding-top: 14px; white-space: nowrap; }
+#top .wall { width: 124px; height: auto; padding: 0; border-radius: 4px; font-size: 13px; line-height: 20px; color: var(--faint); }
+#top .wall:hover:enabled { background: none; color: var(--text); }
+#top .wall[aria-pressed="true"] { color: var(--amber); }
+#decor i { display: block; overflow: hidden; border: 4px solid var(--wood); border-radius: 3px; box-shadow: 0 0 0 1px rgba(255,226,190,.2), inset 0 0 0 1px rgba(10,4,8,.5), 0 3px 7px rgba(10,4,8,.5); transition: box-shadow .17s; }
+.wall i { height: 52px; background: linear-gradient(#3a2119, #2a1712); }
+.wall img { display: block; width: 100%; height: 100%; object-fit: cover; }
+#top .wall svg { display: block; width: 100%; height: 40px; margin-top: 4px; color: var(--wood); }
+#top :is(.wall, .photo):hover:enabled i { box-shadow: 0 0 0 1px rgba(255,226,190,.55), 0 3px 7px rgba(10,4,8,.5); }
+#top .wall[aria-pressed="true"] i { box-shadow: 0 0 0 2px var(--amber), 0 0 16px rgba(255,176,90,.42); }
+.frame { display: flex; align-items: center; width: 190px; }
+#top .photo { height: 52px; padding: 0; display: flex; align-items: center; gap: 9px; }
+#top .photo:hover:enabled { background: none; color: var(--amber); }
+.photo b { width: 48px; font-size: 13px; font-weight: 400; line-height: 1.25; text-align: left; }
+.photo i { width: 42px; height: 50px; }
+.frame + .frame .photo i { width: 36px; height: 42px; }
+.photo i > * { display: block; width: 100% !important; height: 100% !important; object-fit: cover; }
+#top .remove { padding: 0 8px; font-size: 13px; color: var(--faint); }
+#top .reset { justify-self: end; height: 32px; margin: -4px 0 -6px; color: var(--amber); }
 
 #queue { grid-template-columns: 330px 330px; }
 #queue h2 { font-size: 15px; font-weight: 600; margin: 2px 0 12px; color: var(--faint); }
@@ -221,9 +257,10 @@ input[type=range]::-moz-range-thumb { width: 13px; height: 13px; border: 0; bord
 #search { display: flex; gap: 4px; margin-bottom: 12px; }
 #search input { flex: 1; min-width: 0; height: 40px; font: inherit; color: inherit; padding: 0 13px; border-radius: 11px; border: 1px solid var(--edge); background: rgba(10,6,8,.45); }
 #search input::placeholder { color: var(--faint); }
-@media (max-width: 780px) {
+@media (max-width: 960px) {
   #decor, #queue { grid-template-columns: minmax(0, 1fr); max-height: calc(100vh - 230px); overflow-y: auto; }
-  #decor .line { flex-wrap: wrap; }
+  .walls { flex-wrap: wrap; }
+  .walls > span { width: 100%; padding: 0; }
   .group + .group { border-left: 0; }
 }
 

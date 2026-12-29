@@ -43,6 +43,7 @@ test('the back wall can be rain, snow or a fireplace, and starts with rain', () 
 test('every back wall has its picture', () => {
   assert.deepEqual(Object.keys(ART), Object.keys(BACK_WALL));
   for (const { src } of Object.values(ART)) assert.ok(existsSync(new URL(`../public${src}`, import.meta.url)), src);
+  for (const key of Object.keys(BACK_WALL)) assert.ok(existsSync(new URL(`../public/scenes/small-${key}.webp`, import.meta.url)), key); // its button
 });
 
 test('the standard room is the first choice of each kind', () => {
